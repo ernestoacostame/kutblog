@@ -782,6 +782,26 @@ function cms_plugin_is_active(string $id): bool {
     return is_array($active) && in_array($id, $active, true);
 }
 
+require_once __DIR__ . '/hooks.php';
+
+function cms_is_public_production_request(): bool {
+    if (PHP_SAPI === 'cli') return false;
+    $method = $_SERVER['REQUEST_METHOD'] ?? '';
+    if (!in_array($method, ['GET', 'HEAD'], true)) return false;
+    $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+    $host = preg_replace('/:\d+$/', '', $host);
+    if ($host === '' || $host === 'localhost' || $host === '127.0.0.1' || $host === '::1' || str_ends_with($host, '.local')) {
+        return false;
+    }
+    $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+    foreach (['/admin', '/install', '/api'] as $prefix) {
+        if ($uri === $prefix || str_starts_with($uri, $prefix . '/')) {
+            return false;
+        }
+    }
+    return true;
+}
+
 function cms_load_plugins(): void {
     $config = cms_config();
     $active = $config['active_plugins'] ?? [];

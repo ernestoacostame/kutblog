@@ -425,6 +425,9 @@ function clear_cache(): void {
     $relFiles = glob(CACHE_PATH . '/kutpod_rel_*.json');
     if ($relFiles) foreach ($relFiles as $f) @unlink($f);
     invalidate_content_index();
+    if (function_exists('cms_do_action')) {
+        cms_do_action('content_cache_cleared');
+    }
 }
 
 // ── Trash & Soft-Delete (quireINK inspired) ──────────────────────────────

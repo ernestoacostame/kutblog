@@ -1,0 +1,15 @@
+.ampliar-fotos-visor {
+  position:fixed;
+  inset:0;
+  margin:auto;
+  width:fit-content;
+  height:fit-content;
+}
+.ampliar-fotos-visor { background:#18181b; color:white; border:0; border-radius:.6rem; text-align:center; max-width:94vw; max-height:94vh }
+.ampliar-fotos-visor::backdrop { background:rgba(0,0,0,.85) }
+.ampliar-fotos-visor img { display:block; max-width:86vw; max-height:72vh; object-fit:contain; margin:auto }
+.ampliar-fotos-visor button { font:inherit; cursor:pointer; padding:.35em .7em }
+.kutblog-zoom-photo { cursor:zoom-in }
+.kutblog-zoom-photo:focus-visible { outline:3px solid currentColor; outline-offset:3px }
+
+.ampliar-fotos-visor div { display:flex; justify-content:center; align-items:center; gap:.8rem }

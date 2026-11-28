@@ -139,6 +139,9 @@ function render_theme(string $template, array $vars = []): void {
                 : ($rendered . $btnHtml);
         }
     }
+    if (function_exists('cms_apply_filters')) {
+        $rendered = cms_apply_filters('theme_rendered_html', $rendered, $template, $vars);
+    }
     echo $rendered;
 
     if (cms_is_page_cacheable()) {

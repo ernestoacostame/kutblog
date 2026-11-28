@@ -1,0 +1,8 @@
+{
+    "id": "estadisticas",
+    "name": "Estadísticas de contenido",
+    "version": "1.0.0",
+    "description": "Estadísticas locales de Blog y Notas con caché automática y shortcodes SVG. Autor: El Blog de Lázaro.",
+    "author": "El Blog de Lázaro",
+    "has_settings": false
+}
