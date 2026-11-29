@@ -319,7 +319,7 @@ admin_header('Plugins', 'plugins');
       </div>
       <div style="padding:1.25rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1.25rem">
         <form method="post" enctype="multipart/form-data" style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:1rem;background:var(--surface2)">
-          <?= csrf_field() ?>
+          <input type="hidden" name="csrf" value="<?= $csrf ?>">
           <input type="hidden" name="action" value="upload_zip">
           <div style="font-weight:600;margin-bottom:.35rem">Subir archivo .zip</div>
           <p class="form-hint" style="margin-bottom:.75rem">El ZIP debe contener <code>plugin.json</code> en su raíz o dentro de la carpeta principal del plugin.</p>
@@ -330,7 +330,7 @@ admin_header('Plugins', 'plugins');
         </form>
 
         <form method="post" enctype="multipart/form-data" style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:1rem;background:var(--surface2)">
-          <?= csrf_field() ?>
+          <input type="hidden" name="csrf" value="<?= $csrf ?>">
           <input type="hidden" name="action" value="upload_folder">
           <div style="font-weight:600;margin-bottom:.35rem">Subir carpeta de plugin</div>
           <p class="form-hint" style="margin-bottom:.75rem">Selecciona la carpeta completa del plugin que contiene <code>plugin.json</code> y sus archivos.</p>
