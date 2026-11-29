@@ -31,6 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $config['posts_per_page'] = max(1, (int)($_POST['posts_per_page'] ?? 8));
             $config['rss_posts_limit'] = max(1, (int)($_POST['rss_posts_limit'] ?? 20));
             $config['footer_text'] = trim($_POST['footer_text'] ?? '');
+            $config['custom_footer_html'] = trim($_POST['custom_footer_html'] ?? '');
             $config['language'] = in_array($_POST['language'] ?? '', ['es', 'en'], true) ? $_POST['language'] : 'es';
             $config['timezone'] = in_array($_POST['timezone'] ?? '', timezone_identifiers_list(), true) ? $_POST['timezone'] : (date_default_timezone_get() ?: 'UTC');
             $config['toc_enabled'] = isset($_POST['toc_enabled']) ? '1' : '0';
@@ -369,6 +370,11 @@ admin_header(__("settings_title"), 'settings');
                 <div class="form-group">
                   <label class="form-label"><?= __("field_footer_text") ?></label>
                   <input type="text" name="footer_text" value="<?= htmlspecialchars($config['footer_text'] ?? '') ?>">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">HTML adicional en pie de página (opcional)</label>
+                  <textarea name="custom_footer_html" rows="3" placeholder="Ej: <p>Licencia CC BY-SA 4.0</p>"><?= htmlspecialchars($config['custom_footer_html'] ?? '') ?></textarea>
+                  <div class="form-hint">Se inserta de forma segura antes de <code>&lt;/body&gt;</code> en las páginas públicas sin modificar el tema.</div>
                 </div>
                 <div class="form-row" style="align-items:center;margin-bottom:14px">
                   <div class="form-group" style="margin-bottom:0">

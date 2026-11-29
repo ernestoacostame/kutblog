@@ -152,6 +152,14 @@ if (cms_plugin_is_active('series')) {
     }
 }
 
+// ── Secciones Integration (/section/<slug>, /section/<slug>/rss.xml) ───────
+if (cms_plugin_is_active('secciones')) {
+    require_once ROOT_PATH . '/plugins/secciones/secciones.php';
+    if (sec_route_request($path, $segments)) {
+        exit;
+    }
+}
+
 // ── Homepage / blog listing ───────────────────────────────────────────────
 if ($path === '' || $path === 'blog') {
     $page_num = max(1, (int)($_GET['page'] ?? 1));

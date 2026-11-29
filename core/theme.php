@@ -139,6 +139,12 @@ function render_theme(string $template, array $vars = []): void {
                 : ($rendered . $btnHtml);
         }
     }
+    if (!empty($config['custom_footer_html'])) {
+        $extraFooter = "\n" . (string)$config['custom_footer_html'] . "\n";
+        $rendered = str_contains($rendered, '</body>')
+            ? str_replace('</body>', $extraFooter . '</body>', $rendered)
+            : ($rendered . $extraFooter);
+    }
     if (function_exists('cms_apply_filters')) {
         $rendered = cms_apply_filters('theme_rendered_html', $rendered, $template, $vars);
     }

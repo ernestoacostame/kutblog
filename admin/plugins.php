@@ -36,7 +36,70 @@ $csrf = generate_csrf();
 $msg = '';
 $error = '';
 
-// Handle activation/deactivation
+function plugin_upload_clean_path(string $raw): ?string {
+    if (strpos($raw, "\0") !== false) {
+        return null;
+    }
+    $raw = str_replace('\\', '/', $raw);
+    $raw = ltrim($raw, '/');
+    $parts = [];
+    foreach (explode('/', $raw) as $part) {
+        if ($part === '' || $part === '.') {
+            continue;
+        }
+        if ($part === '..') {
+            return null;
+        }
+        $parts[] = $part;
+    }
+    return implode('/', $parts);
+}
+
+function plugin_upload_detect_prefix(array $paths): ?string {
+    $candidates = [];
+    foreach ($paths as $p) {
+        if ($p === 'plugin.json') {
+            return '';
+        }
+        if (substr($p, -12) === '/plugin.json') {
+            $dir = substr($p, 0, -11); // includes trailing '/'
+            if (substr_count($dir, '/') === 1) {
+                $candidates[] = $dir;
+            }
+        }
+    }
+    return $candidates[0] ?? null;
+}
+
+function plugin_upload_validate_meta(string $jsonRaw): ?array {
+    $meta = json_decode($jsonRaw, true);
+    if (!is_array($meta)) {
+        return null;
+    }
+    $id = trim((string)($meta['id'] ?? ''));
+    if ($id === '' || !preg_match('/^[a-z0-9_-]{1,64}$/i', $id)) {
+        return null;
+    }
+    $meta['id'] = $id;
+    return $meta;
+}
+
+function plugin_upload_write_files(string $targetDir, array $filesMap): void {
+    if (!is_dir($targetDir)) {
+        mkdir($targetDir, 0755, true);
+    }
+    foreach ($filesMap as $rel => $content) {
+        $dest = $targetDir . '/' . $rel;
+        $parent = dirname($dest);
+        if (!is_dir($parent)) {
+            mkdir($parent, 0755, true);
+        }
+        file_put_contents($dest, $content);
+        @chmod($dest, 0644);
+    }
+}
+
+// Handle activation/deactivation and plugin uploads
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verify_csrf($_POST['csrf'] ?? '')) {
         $error = 'Security error.';
@@ -45,6 +108,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $plugin_id = $_POST['plugin_id'] ?? '';
         $config = cms_config();
         $active = $config['active_plugins'] ?? [];
+        $pluginsDir = dirname(__DIR__) . '/plugins';
 
         if ($action === 'activate') {
             $avail = get_available_plugins();
@@ -61,6 +125,132 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $config['active_plugins'] = $active;
             cms_save_config($config);
             $msg = 'Plugin desactivado correctamente.';
+        } elseif ($action === 'upload_zip') {
+            if (!class_exists('ZipArchive')) {
+                $error = 'La extensión PHP ZipArchive no está disponible en este servidor.';
+            } elseif (empty($_FILES['plugin_zip']) || ($_FILES['plugin_zip']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+                $error = 'Error al subir el archivo ZIP.';
+            } else {
+                $tmpZip = $_FILES['plugin_zip']['tmp_name'];
+                $zip = new ZipArchive();
+                if ($zip->open($tmpZip) !== true) {
+                    $error = 'El archivo seleccionado no es un ZIP válido.';
+                } else {
+                    $rawEntries = [];
+                    $traversalError = false;
+                    for ($i = 0; $i < $zip->numFiles; $i++) {
+                        $stat = $zip->statIndex($i);
+                        $name = $stat['name'] ?? '';
+                        if ($name === '' || substr($name, -1) === '/') {
+                            continue;
+                        }
+                        $clean = plugin_upload_clean_path($name);
+                        if ($clean === null) {
+                            $traversalError = true;
+                            break;
+                        }
+                        if (strpos($clean, '__MACOSX/') === 0 || basename($clean) === '.DS_Store') {
+                            continue;
+                        }
+                        $rawEntries[$clean] = $i;
+                    }
+
+                    if ($traversalError) {
+                        $error = 'El archivo ZIP contiene rutas no seguras.';
+                    } else {
+                        $prefix = plugin_upload_detect_prefix(array_keys($rawEntries));
+                        if ($prefix === null) {
+                            $error = 'No se encontró un archivo plugin.json válido en la raíz o carpeta principal del ZIP.';
+                        } else {
+                            $metaContent = $zip->getFromIndex($rawEntries[$prefix . 'plugin.json']);
+                            $meta = is_string($metaContent) ? plugin_upload_validate_meta($metaContent) : null;
+                            if (!$meta) {
+                                $error = 'El archivo plugin.json no es válido o le falta un "id" alfanumérico.';
+                            } else {
+                                $filesMap = [];
+                                foreach ($rawEntries as $clean => $idx) {
+                                    if ($prefix !== '' && strpos($clean, $prefix) !== 0) {
+                                        continue;
+                                    }
+                                    $rel = $prefix === '' ? $clean : substr($clean, strlen($prefix));
+                                    if ($rel === '') {
+                                        continue;
+                                    }
+                                    $content = $zip->getFromIndex($idx);
+                                    if ($content !== false) {
+                                        $filesMap[$rel] = $content;
+                                    }
+                                }
+                                $targetDir = $pluginsDir . '/' . $meta['id'];
+                                $existed = is_dir($targetDir);
+                                plugin_upload_write_files($targetDir, $filesMap);
+                                $msg = ($existed ? 'Plugin actualizado' : 'Plugin instalado') . ' correctamente: ' . ($meta['name'] ?? $meta['id']) . ' (' . count($filesMap) . ' archivos).';
+                            }
+                        }
+                    }
+                    $zip->close();
+                }
+            }
+        } elseif ($action === 'upload_folder') {
+            $uploaded = $_FILES['plugin_folder'] ?? null;
+            if (!$uploaded || empty($uploaded['name']) || !is_array($uploaded['name'])) {
+                $error = 'No se recibieron archivos de la carpeta seleccionada.';
+            } else {
+                $rawEntries = [];
+                $traversalError = false;
+                $count = count($uploaded['name']);
+                for ($i = 0; $i < $count; $i++) {
+                    if (($uploaded['error'][$i] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+                        continue;
+                    }
+                    $rawPath = $uploaded['full_path'][$i] ?? $uploaded['name'][$i] ?? '';
+                    $clean = plugin_upload_clean_path((string)$rawPath);
+                    if ($clean === null) {
+                        $traversalError = true;
+                        break;
+                    }
+                    if ($clean === '' || strpos($clean, '__MACOSX/') === 0 || basename($clean) === '.DS_Store') {
+                        continue;
+                    }
+                    $rawEntries[$clean] = $uploaded['tmp_name'][$i];
+                }
+
+                if ($traversalError) {
+                    $error = 'La carpeta contiene rutas no seguras.';
+                } elseif (empty($rawEntries)) {
+                    $error = 'La carpeta seleccionada no contiene archivos válidos.';
+                } else {
+                    $prefix = plugin_upload_detect_prefix(array_keys($rawEntries));
+                    if ($prefix === null) {
+                        $error = 'No se encontró un archivo plugin.json válido dentro de la carpeta subida.';
+                    } else {
+                        $metaContent = @file_get_contents($rawEntries[$prefix . 'plugin.json']);
+                        $meta = is_string($metaContent) ? plugin_upload_validate_meta($metaContent) : null;
+                        if (!$meta) {
+                            $error = 'El archivo plugin.json no es válido o le falta un "id" alfanumérico.';
+                        } else {
+                            $filesMap = [];
+                            foreach ($rawEntries as $clean => $tmpPath) {
+                                if ($prefix !== '' && strpos($clean, $prefix) !== 0) {
+                                    continue;
+                                }
+                                $rel = $prefix === '' ? $clean : substr($clean, strlen($prefix));
+                                if ($rel === '') {
+                                    continue;
+                                }
+                                $content = @file_get_contents($tmpPath);
+                                if ($content !== false) {
+                                    $filesMap[$rel] = $content;
+                                }
+                            }
+                            $targetDir = $pluginsDir . '/' . $meta['id'];
+                            $existed = is_dir($targetDir);
+                            plugin_upload_write_files($targetDir, $filesMap);
+                            $msg = ($existed ? 'Plugin actualizado' : 'Plugin instalado') . ' correctamente: ' . ($meta['name'] ?? $meta['id']) . ' (' . count($filesMap) . ' archivos).';
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -122,6 +312,35 @@ admin_header('Plugins', 'plugins');
     <?php if ($error || (($_GET['error'] ?? '') === 'inactive')): ?>
         <div class="alert alert-error">⚠ <?= htmlspecialchars($error ?: 'El plugin debe estar activo para configurarlo.') ?></div>
     <?php endif; ?>
+
+    <div class="card" style="margin-bottom:2rem">
+      <div class="card-header">
+        <span class="card-title">Instalar / Subir plugin</span>
+      </div>
+      <div style="padding:1.25rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1.25rem">
+        <form method="post" enctype="multipart/form-data" style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:1rem;background:var(--surface2)">
+          <?= csrf_field() ?>
+          <input type="hidden" name="action" value="upload_zip">
+          <div style="font-weight:600;margin-bottom:.35rem">Subir archivo .zip</div>
+          <p class="form-hint" style="margin-bottom:.75rem">El ZIP debe contener <code>plugin.json</code> en su raíz o dentro de la carpeta principal del plugin.</p>
+          <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+            <input type="file" name="plugin_zip" accept=".zip,application/zip" required style="flex:1;min-width:0;font-size:.85rem">
+            <button type="submit" class="btn btn-primary btn-sm">Subir ZIP</button>
+          </div>
+        </form>
+
+        <form method="post" enctype="multipart/form-data" style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:1rem;background:var(--surface2)">
+          <?= csrf_field() ?>
+          <input type="hidden" name="action" value="upload_folder">
+          <div style="font-weight:600;margin-bottom:.35rem">Subir carpeta de plugin</div>
+          <p class="form-hint" style="margin-bottom:.75rem">Selecciona la carpeta completa del plugin que contiene <code>plugin.json</code> y sus archivos.</p>
+          <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+            <input type="file" name="plugin_folder[]" webkitdirectory directory multiple required style="flex:1;min-width:0;font-size:.85rem">
+            <button type="submit" class="btn btn-primary btn-sm">Subir carpeta</button>
+          </div>
+        </form>
+      </div>
+    </div>
 
     <div class="card" style="margin-bottom:2rem">
       <div class="card-header">

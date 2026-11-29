@@ -63,6 +63,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $data['podcast_meta'] = kutpod_resolve_meta_from_url($data['kutpod_url'], is_array($data['podcast_meta']) ? $data['podcast_meta'] : []);
                 }
             }
+            if ($type === 'articles' && cms_plugin_is_active('secciones')) {
+                $data['section'] = trim((string)($_POST['article_section'] ?? ''));
+            }
             $new_slug = save_content($type, $data);
             if ($type === 'articles' && cms_plugin_is_active('series')) {
                 require_once dirname(__DIR__) . '/plugins/series/series.php';
@@ -89,6 +92,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     } elseif ($post['status'] === 'draft' || $post['status'] === 'scheduled') {
                         // Si estaba federado y se pasa a borrador o programado, eliminar la publicación en el Fediverso
                         ap_delete_article($slug);
+                    }
+                } elseif (cms_plugin_is_active('fediverse-account') && $post['status'] === 'published' && !empty($_POST['fa_publish'])) {
+                    require_once dirname(__DIR__) . '/plugins/fediverse-account/fediverse-account.php';
+                    $faForce = !empty($_POST['fa_resend']);
+                    $faRes = fa_publish_article($post, $faForce);
+                    if (!empty($faRes['ok']) && !empty($faRes['url']) && empty($faRes['skipped'])) {
+                        $post['mastodon_url'] = $faRes['url'];
+                        save_content($type, $post);
+                        $msg .= ' · Publicado en Fediverso (Cuenta)';
+                    } elseif (empty($faRes['ok']) && !empty($faRes['error'])) {
+                        $msg .= ' · Aviso Fediverso (Cuenta): ' . $faRes['error'];
                     }
                 }
 
@@ -591,6 +605,27 @@ admin_header(($is_new ? __raw('editor_new_article') : __raw('editor_edit_article
             <div class="sheet-hint">Agrupa este artículo dentro de una secuencia o tutorial ordenado.</div>
           </div>
           <?php endif; ?>
+          <?php if (cms_plugin_is_active('secciones')):
+            require_once dirname(__DIR__) . '/plugins/secciones/secciones.php';
+            $all_editor_sections = sec_list();
+            $selected_section = $post['section'] ?? '';
+          ?>
+          <div class="sheet-group">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.35rem">
+              <label class="sheet-label" for="section-select" style="margin:0">Sección</label>
+              <a href="<?= base_url() ?>/admin/plugins.php?action=settings&plugin=secciones" target="_blank" style="font-size:0.75rem;color:var(--accent);text-decoration:none">+ Gestionar</a>
+            </div>
+            <select name="article_section" id="section-select" class="form-control" style="width:100%;padding:0.45rem 0.6rem;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:0.85rem">
+              <option value="">— Ninguna sección —</option>
+              <?php foreach ($all_editor_sections as $sec): ?>
+                <option value="<?= htmlspecialchars($sec['slug']) ?>" <?= $selected_section === $sec['slug'] ? 'selected' : '' ?>>
+                  <?= htmlspecialchars($sec['name']) ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
+            <div class="sheet-hint">Mantiene la URL /article/... actual y además lo incluye en /section/<?= htmlspecialchars($selected_section ?: '...') ?>.</div>
+          </div>
+          <?php endif; ?>
           <?php endif; ?>
 
           <!-- 6. Imagen Destacada (Picture Slot) -->
@@ -636,6 +671,25 @@ admin_header(($is_new ? __raw('editor_new_article') : __raw('editor_edit_article
             <input type="text" name="mastodon_url" placeholder="<?= __raw("panel_mastodon_ph") ?>"
               value="<?= htmlspecialchars($post['mastodon_url'] ?? '') ?>">
             <div class="sheet-hint"><?= __("panel_mastodon_hint") ?></div>
+            <?php if ($type === 'articles' && cms_plugin_is_active('fediverse-account')):
+                require_once dirname(__DIR__) . '/plugins/fediverse-account/fediverse-account.php';
+                $faCfg = fa_config();
+                $faHasUrl = !empty($post['mastodon_url']);
+                $faChecked = !$faHasUrl && !empty($faCfg['auto_publish']);
+            ?>
+              <div style="margin-top:0.6rem; padding-top:0.6rem; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:0.35rem;">
+                <label style="display:flex; align-items:center; gap:0.45rem; font-size:0.84rem; cursor:pointer;">
+                  <input type="checkbox" name="fa_publish" value="1" <?= $faChecked ? 'checked' : '' ?>>
+                  <span>Publicar en Fediverso (Cuenta)<?= !empty($faCfg['account_acct']) ? ' · ' . htmlspecialchars($faCfg['account_acct']) : '' ?></span>
+                </label>
+                <?php if ($faHasUrl): ?>
+                <label style="display:flex; align-items:center; gap:0.45rem; font-size:0.8rem; color:var(--muted); cursor:pointer;">
+                  <input type="checkbox" name="fa_resend" value="1">
+                  <span>Volver a publicar (reemplazar URL de Mastodon)</span>
+                </label>
+                <?php endif; ?>
+              </div>
+            <?php endif; ?>
           </div>
           <?php endif; ?>
 

@@ -77,6 +77,17 @@ if ($tag_filter !== '') {
         return false;
     });
 }
+$q_filter = trim((string)($_GET['q'] ?? ''));
+if ($q_filter !== '') {
+    $q_lower = mb_strtolower($q_filter, 'UTF-8');
+    $filtered_items = array_filter($filtered_items, function($p) use ($q_lower) {
+        $haystack = mb_strtolower(
+            ($p['title'] ?? '') . ' ' . ($p['slug'] ?? '') . ' ' . ($p['excerpt'] ?? '') . ' ' . strip_tags((string)($p['content'] ?? '')),
+            'UTF-8'
+        );
+        return str_contains($haystack, $q_lower);
+    });
+}
 $per_page = 10;
 $total = count($filtered_items);
 $pages = (int)ceil($total / $per_page);
@@ -88,6 +99,7 @@ $filter_query = '';
 if ($status_filter) $filter_query .= '&status=' . urlencode($status_filter);
 if ($category_filter) $filter_query .= '&category=' . urlencode($category_filter);
 if ($tag_filter) $filter_query .= '&tag=' . urlencode($tag_filter);
+if ($q_filter !== '') $filter_query .= '&q=' . urlencode($q_filter);
 
 admin_header(__("nav_articles"), 'articles');
 ?>
@@ -120,6 +132,13 @@ admin_header(__("nav_articles"), 'articles');
             <?php endif; ?>
         </span>
         <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap">
+          <form method="GET" action="articles.php" style="display:flex;gap:0.35rem;align-items:center;margin-right:0.35rem">
+            <?php if ($status_filter): ?><input type="hidden" name="status" value="<?= htmlspecialchars($status_filter) ?>"><?php endif; ?>
+            <?php if ($category_filter): ?><input type="hidden" name="category" value="<?= htmlspecialchars($category_filter) ?>"><?php endif; ?>
+            <?php if ($tag_filter): ?><input type="hidden" name="tag" value="<?= htmlspecialchars($tag_filter) ?>"><?php endif; ?>
+            <input type="search" name="q" value="<?= htmlspecialchars($q_filter) ?>" placeholder="Buscar artículos..."
+              style="padding:0.32rem 0.65rem;font-size:0.84rem;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text);min-width:170px">
+          </form>
           <a href="articles.php" class="btn btn-sm <?= !$status_filter ? 'btn-primary' : 'btn-secondary' ?>"><?= __("all", "Todos") ?></a>
           <a href="articles.php?status=published" class="btn btn-sm <?= $status_filter === 'published' ? 'btn-primary' : 'btn-secondary' ?>"><?= __("dash_published", "Publicados") ?></a>
           <a href="articles.php?status=scheduled" class="btn btn-sm <?= $status_filter === 'scheduled' ? 'btn-primary' : 'btn-secondary' ?>">⏰ <?= __("status_scheduled", "Programados") ?></a>

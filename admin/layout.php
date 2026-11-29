@@ -622,6 +622,12 @@ body.scheme-light .floating-publish-btn {
       <span class="nav-label"><?= __("nav_series", "Series") ?></span>
     </a>
     <?php endif; ?>
+    <?php if (cms_plugin_is_active('secciones')): ?>
+    <a href="<?= base_url() ?>/admin/plugins.php?action=settings&plugin=secciones" class="nav-item <?= $active === 'secciones' ? 'active' : '' ?>" data-label="Secciones">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/></svg>
+      <span class="nav-label">Secciones</span>
+    </a>
+    <?php endif; ?>
 
     <div class="nav-section"><?= __("nav_tools", "Herramientas") ?></div>
     <?php if (cms_plugin_is_active('wp-import')): ?>

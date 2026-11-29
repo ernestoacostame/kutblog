@@ -1,0 +1,8 @@
+{
+  "id": "secciones",
+  "name": "Secciones",
+  "version": "1.0.0",
+  "author": "El Blog de Lázaro",
+  "description": "Organiza los artículos en secciones temáticas con portada propia (/section/{slug}) y feed RSS independiente (/section/{slug}/rss.xml) sin afectar las URLs actuales. Autor: El Blog de Lázaro.",
+  "has_settings": true
+}

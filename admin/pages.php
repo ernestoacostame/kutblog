@@ -7,8 +7,21 @@ require_once __DIR__ . '/layout.php';
 require_login();
 
 $page = max(1, (int)($_GET['page'] ?? 1));
+$q_filter = trim((string)($_GET['q'] ?? ''));
 $per_page = 10;
-$result = list_content('pages', false, $page, $per_page);
+if ($q_filter !== '') {
+    $all_pages = list_content('pages', false, 1, 9999);
+    $q_lower = mb_strtolower($q_filter, 'UTF-8');
+    $filtered = array_values(array_filter($all_pages['items'], function($p) use ($q_lower) {
+        $haystack = mb_strtolower(($p['title'] ?? '') . ' ' . ($p['slug'] ?? '') . ' ' . strip_tags((string)($p['content'] ?? '')), 'UTF-8');
+        return str_contains($haystack, $q_lower);
+    }));
+    $total = count($filtered);
+    $pages_cnt = (int)ceil($total / $per_page);
+    $result = ['items' => array_slice($filtered, ($page - 1) * $per_page, $per_page), 'total' => $total, 'pages' => $pages_cnt, 'page' => $page];
+} else {
+    $result = list_content('pages', false, $page, $per_page);
+}
 
 admin_header(__("nav_pages"), 'pages');
 ?>
@@ -21,7 +34,13 @@ admin_header(__("nav_pages"), 'pages');
   <div class="page-body">
     <?php if (isset($_GET['deleted'])): ?><div class="alert alert-success">✓ <?= __("editor_saved") ?></div><?php endif; ?>
     <div class="card">
-      <div class="card-header"><span class="card-title"><?= $result['total'] ?> <?= __("nav_pages") ?></span></div>
+      <div class="card-header">
+        <span class="card-title"><?= $result['total'] ?> <?= __("nav_pages") ?></span>
+        <form method="GET" action="pages.php" style="display:flex;gap:0.35rem;align-items:center">
+          <input type="search" name="q" value="<?= htmlspecialchars($q_filter) ?>" placeholder="Buscar páginas..."
+            style="padding:0.32rem 0.65rem;font-size:0.84rem;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text);min-width:170px">
+        </form>
+      </div>
       <?php if (empty($result['items'])): ?>
         <div class="card-body" style="text-align:center;color:var(--muted);padding:3.5rem 1.5rem">
           <div style="font-size:2rem;margin-bottom:0.75rem;opacity:0.6">📄</div>

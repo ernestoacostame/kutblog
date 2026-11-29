@@ -1,0 +1,8 @@
+{
+  "id": "fediverse-account",
+  "name": "Fediverso (Cuenta)",
+  "version": "1.0.0",
+  "author": "El Blog de Lázaro",
+  "description": "Publica tus artículos en cualquier cuenta e instancia de Mastodon o KutSocial y muestra las respuestas debajo del artículo. Autor: El Blog de Lázaro.",
+  "has_settings": true
+}

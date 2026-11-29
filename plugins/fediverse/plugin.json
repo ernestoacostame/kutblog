@@ -1,7 +1,7 @@
 {
   "id": "fediverse",
-  "name": "Fediverso (ActivityPub)",
+  "name": "Fediverso (Instancia)",
   "description": "Permite que tu blog actúe como un nodo de ActivityPub. Los usuarios de Mastodon pueden seguir tu blog, recibir tus artículos y comentar de forma nativa.",
   "version": "1.0",
-  "author": "Antigravity"
+  "author": "KutBlog"
 }
