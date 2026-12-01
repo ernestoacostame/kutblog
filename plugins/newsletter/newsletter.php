@@ -224,6 +224,144 @@ function newsletter_send_mail(string $to, string $subject, string $htmlBody, arr
 }
 
 /**
+ * Validate that an email domain has MX or A DNS records
+ */
+function newsletter_validate_email_domain(string $email): bool {
+    $atPos = strrpos($email, '@');
+    if ($atPos === false) {
+        return false;
+    }
+    $domain = strtolower(trim(substr($email, $atPos + 1)));
+    if ($domain === '' || strpos($domain, '.') === false) {
+        return false;
+    }
+    if (!function_exists('checkdnsrr')) {
+        return true;
+    }
+    $ascii = function_exists('idn_to_ascii') ? (idn_to_ascii($domain) ?: $domain) : $domain;
+    return @checkdnsrr($ascii, 'MX') || @checkdnsrr($ascii, 'A');
+}
+
+/**
+ * Secret key for stateless signed antibot tokens
+ */
+function newsletter_antibot_secret(): string {
+    $dir = newsletter_dir();
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+    }
+    $keyFile = $dir . '/antibot.key';
+    if (file_exists($keyFile)) {
+        $k = trim((string)@file_get_contents($keyFile));
+        if (strlen($k) >= 32) {
+            return $k;
+        }
+    }
+    $k = bin2hex(random_bytes(32));
+    @file_put_contents($keyFile, $k);
+    @chmod($keyFile, 0600);
+    return $k;
+}
+
+/**
+ * Create a signed math captcha challenge
+ */
+function newsletter_create_challenge(): array {
+    $a = random_int(1, 9);
+    $b = random_int(1, 9);
+    $ts = time();
+    $nonce = bin2hex(random_bytes(8));
+    $payload = base64_encode(json_encode(['a' => $a, 'b' => $b, 'ts' => $ts, 'n' => $nonce]));
+    $sig = hash_hmac('sha256', $payload, newsletter_antibot_secret());
+    return [
+        'token'    => $payload . '.' . $sig,
+        'question' => $a . ' + ' . $b,
+    ];
+}
+
+/**
+ * Verify signed antibot challenge (HMAC, min submit time, expiry, one-time nonce, math answer)
+ */
+function newsletter_verify_challenge(string $token, string $answer): ?string {
+    $token = trim($token);
+    $answer = trim($answer);
+    if ($token === '' || strpos($token, '.') === false) {
+        return 'Falta la verificación antibot. Recarga la página e inténtalo de nuevo.';
+    }
+    [$payload, $sig] = explode('.', $token, 2);
+    $expected = hash_hmac('sha256', $payload, newsletter_antibot_secret());
+    if (!hash_equals($expected, $sig)) {
+        return 'Verificación antibot no válida. Recarga la página e inténtalo de nuevo.';
+    }
+    $data = json_decode((string)base64_decode($payload, true), true);
+    if (!is_array($data) || !isset($data['a'], $data['b'], $data['ts'], $data['n'])) {
+        return 'Token antibot corrupto. Inténtalo de nuevo.';
+    }
+    $now = time();
+    $age = $now - (int)$data['ts'];
+    if ($age < 2) {
+        return 'Envío demasiado rápido. Espera un momento e inténtalo de nuevo.';
+    }
+    if ($age > 7200) {
+        return 'La verificación antibot ha expirado. Se generó una nueva pregunta, inténtalo de nuevo.';
+    }
+    if ($answer === '' || !preg_match('/^-?\d+$/', $answer) || (int)$answer !== ((int)$data['a'] + (int)$data['b'])) {
+        return 'Respuesta incorrecta en la verificación antibot.';
+    }
+
+    // One-time nonce check to prevent replay attacks
+    $nonceFile = newsletter_dir() . '/nonces.json';
+    $nonces = file_exists($nonceFile) ? (json_decode((string)@file_get_contents($nonceFile), true) ?: []) : [];
+    foreach ($nonces as $n => $exp) {
+        if ((int)$exp < $now) {
+            unset($nonces[$n]);
+        }
+    }
+    $nonce = (string)$data['n'];
+    if (isset($nonces[$nonce])) {
+        return 'Esta verificación ya fue utilizada. Inténtalo con la nueva pregunta.';
+    }
+    $nonces[$nonce] = (int)$data['ts'] + 7200;
+    @file_put_contents($nonceFile, json_encode($nonces), LOCK_EX);
+
+    return null;
+}
+
+/**
+ * Simple IP-based rate limiter for public subscription attempts
+ */
+function newsletter_check_rate_limit(string $ip, int $maxAttempts = 5, int $windowSeconds = 600): bool {
+    $ip = trim($ip) ?: 'unknown';
+    $dir = newsletter_dir();
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+    }
+    $file = $dir . '/ratelimit.json';
+    $now = time();
+    $data = file_exists($file) ? (json_decode((string)@file_get_contents($file), true) ?: []) : [];
+
+    foreach ($data as $k => $timestamps) {
+        $filtered = array_values(array_filter((array)$timestamps, static fn($t) => ($now - (int)$t) < $windowSeconds));
+        if (empty($filtered)) {
+            unset($data[$k]);
+        } else {
+            $data[$k] = $filtered;
+        }
+    }
+
+    $attempts = $data[$ip] ?? [];
+    if (count($attempts) >= $maxAttempts) {
+        @file_put_contents($file, json_encode($data), LOCK_EX);
+        return false;
+    }
+
+    $attempts[] = $now;
+    $data[$ip] = $attempts;
+    @file_put_contents($file, json_encode($data), LOCK_EX);
+    return true;
+}
+
+/**
  * Add subscriber with Double Opt-In
  */
 function newsletter_add_subscriber(string $email, string $name = ''): array {
@@ -231,6 +369,9 @@ function newsletter_add_subscriber(string $email, string $name = ''): array {
     $name = trim($name);
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         return ['ok' => false, 'error' => 'Correo electrónico no válido'];
+    }
+    if (!newsletter_validate_email_domain($email)) {
+        return ['ok' => false, 'error' => 'El dominio del correo electrónico no existe o no acepta correos.'];
     }
 
     $subs = newsletter_get_subscribers();
@@ -880,6 +1021,9 @@ function newsletter_broadcast_post(array $post, bool $force = false): array {
  */
 function newsletter_render_box(): string {
     $base = rtrim(base_url(), '/');
+    $challenge = newsletter_create_challenge();
+    $tokenAttr = htmlspecialchars($challenge['token'], ENT_QUOTES, 'UTF-8');
+    $questionHtml = htmlspecialchars($challenge['question'], ENT_QUOTES, 'UTF-8');
     return '
     <div class="kutblog-newsletter-widget" style="margin:2.5rem 0 1.5rem 0; padding:1.75rem; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.1); border-radius:12px; text-align:center;">
       <div style="font-size:1.75rem; margin-bottom:0.35rem;">📬</div>
@@ -887,28 +1031,54 @@ function newsletter_render_box(): string {
       <p style="margin:0 auto 1.25rem auto; font-size:0.875rem; color:var(--muted, #a1a1aa); max-width:440px; line-height:1.5;">
         Recibe nuestras nuevas publicaciones directamente en tu correo. Cero spam, baja con un clic cuando quieras.
       </p>
-      <form style="display:flex; max-width:420px; margin:0 auto; gap:0.5rem;" onsubmit="handleKutBlogNewsletter(event, this)">
-        <input type="text" name="website" style="display:none !important;" tabindex="-1" autocomplete="off">
-        <input type="email" name="email" placeholder="tu-correo@ejemplo.com" required
-               style="flex:1; padding:0.6rem 0.85rem; border-radius:8px; border:1px solid var(--border, #3f3f46); background:rgba(0,0,0,0.2); color:var(--text, #fff); font-size:0.875rem;">
-        <button type="submit" style="padding:0.6rem 1.1rem; border-radius:8px; border:none; background:var(--accent, #6366f1); color:#fff; font-weight:600; font-size:0.875rem; cursor:pointer;">
-          Suscribirme
-        </button>
+      <form style="display:flex; flex-direction:column; max-width:420px; margin:0 auto; gap:0.65rem;" onsubmit="handleKutBlogNewsletter(event, this)">
+        <div style="position:absolute; left:-9999px; width:1px; height:1px; overflow:hidden; opacity:0; pointer-events:none;" aria-hidden="true">
+          <input type="text" name="website" tabindex="-1" autocomplete="off">
+        </div>
+        <input type="hidden" name="nl_token" value="' . $tokenAttr . '">
+        <div style="display:flex; gap:0.5rem;">
+          <input type="email" name="email" placeholder="tu-correo@ejemplo.com" required
+                 style="flex:1; min-width:0; padding:0.6rem 0.85rem; border-radius:8px; border:1px solid var(--border, #3f3f46); background:rgba(0,0,0,0.2); color:var(--text, #fff); font-size:0.875rem;">
+          <button type="submit" style="padding:0.6rem 1.1rem; border-radius:8px; border:none; background:var(--accent, #6366f1); color:#fff; font-weight:600; font-size:0.875rem; cursor:pointer; white-space:nowrap;">
+            Suscribirme
+          </button>
+        </div>
+        <div style="display:flex; align-items:center; justify-content:center; gap:0.5rem; font-size:0.8rem; color:var(--muted, #a1a1aa);">
+          <label style="margin:0;">Verificación antibot: ¿Cuánto es <strong class="nl-captcha-q">' . $questionHtml . '</strong>?</label>
+          <input type="number" name="nl_answer" inputmode="numeric" required placeholder="?"
+                 style="width:68px; padding:0.35rem 0.5rem; border-radius:6px; border:1px solid var(--border, #3f3f46); background:rgba(0,0,0,0.2); color:var(--text, #fff); font-size:0.85rem; text-align:center;">
+        </div>
       </form>
       <div class="nl-widget-msg" style="display:none; margin-top:0.85rem; font-size:0.85rem; font-weight:500;"></div>
       <script>
+      function refreshKutBlogNewsletterChallenge(form) {
+        fetch("' . $base . '/api/subscribe.php?challenge=1", {cache: "no-store"})
+          .then(function(r){ return r.json(); })
+          .then(function(c){
+            if (c && c.ok) {
+              var tok = form.querySelector("input[name=nl_token]");
+              var q = form.querySelector(".nl-captcha-q");
+              var ans = form.querySelector("input[name=nl_answer]");
+              if (tok) tok.value = c.token;
+              if (q) q.textContent = c.question;
+              if (ans) ans.value = "";
+            }
+          }).catch(function(){});
+      }
       function handleKutBlogNewsletter(e, form) {
         e.preventDefault();
-        var btn = form.querySelector("button");
+        var btn = form.querySelector("button[type=submit]");
         var msg = form.parentNode.querySelector(".nl-widget-msg");
         var email = form.querySelector("input[name=email]").value;
         var hp = form.querySelector("input[name=website]").value;
+        var token = form.querySelector("input[name=nl_token]").value;
+        var answer = form.querySelector("input[name=nl_answer]").value;
         btn.disabled = true;
         btn.textContent = "...";
         fetch("' . $base . '/api/subscribe.php", {
           method: "POST",
           headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({email: email, website: hp})
+          body: JSON.stringify({email: email, website: hp, nl_token: token, nl_answer: answer})
         }).then(function(r){ return r.json(); })
         .then(function(d){
           msg.style.display = "block";
@@ -920,6 +1090,7 @@ function newsletter_render_box(): string {
             msg.style.color = "#ef4444";
             msg.textContent = d.error || "Ocurrió un error. Inténtalo de nuevo.";
           }
+          refreshKutBlogNewsletterChallenge(form);
           btn.disabled = false;
           btn.textContent = "Suscribirme";
         }).catch(function(){

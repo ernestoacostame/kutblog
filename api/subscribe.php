@@ -121,8 +121,16 @@ function render_notice_page(string $title, string $icon, string $message, string
     exit;
 }
 
-// ── GET: Confirm or Unsubscribe ──────────────────────────────────────────────
+// ── GET: Challenge, Confirm or Unsubscribe ───────────────────────────────────
 if ($method === 'GET') {
+    if (!empty($_GET['challenge'])) {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store, no-cache, must-revalidate');
+        $challenge = newsletter_create_challenge();
+        echo json_encode(['ok' => true, 'token' => $challenge['token'], 'question' => $challenge['question']]);
+        exit;
+    }
+
     if (!empty($_GET['confirm'])) {
         $sub = newsletter_confirm_token($_GET['confirm']);
         if ($sub) {
@@ -166,22 +174,41 @@ if ($method === 'GET') {
 
 // ── POST: New Subscription ───────────────────────────────────────────────────
 if ($method === 'POST') {
+    header('Content-Type: application/json; charset=utf-8');
+
     // Check if JSON request or form POST
     $input = file_get_contents('php://input');
     $jsonData = json_decode($input, true);
-    
-    // Honeypot check (quireINK silent drop)
-    $honeypot = trim($_POST['website'] ?? ($jsonData['website'] ?? ''));
+    $jsonData = is_array($jsonData) ? $jsonData : [];
+
+    // Rate limit by client IP
+    $clientIp = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+    if (!newsletter_check_rate_limit($clientIp, 5, 600)) {
+        http_response_code(429);
+        echo json_encode(['ok' => false, 'error' => 'Demasiados intentos desde tu dirección. Espera unos minutos antes de volver a intentarlo.']);
+        exit;
+    }
+
+    // Honeypot check (silent drop)
+    $honeypot = trim((string)($_POST['website'] ?? ($jsonData['website'] ?? '')));
     if ($honeypot !== '') {
-        header('Content-Type: application/json');
         echo json_encode(['ok' => true, 'message' => '¡Te hemos enviado un correo de confirmación!']);
         exit;
     }
 
-    $email = trim($_POST['email'] ?? ($jsonData['email'] ?? ''));
+    // Signed math captcha + minimum submit time + one-time nonce verification
+    $nlToken  = (string)($_POST['nl_token']  ?? ($jsonData['nl_token']  ?? ''));
+    $nlAnswer = (string)($_POST['nl_answer'] ?? ($jsonData['nl_answer'] ?? ''));
+    $challengeErr = newsletter_verify_challenge($nlToken, $nlAnswer);
+    if ($challengeErr !== null) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => $challengeErr]);
+        exit;
+    }
+
+    $email = trim((string)($_POST['email'] ?? ($jsonData['email'] ?? '')));
     $res = newsletter_add_subscriber($email);
 
-    header('Content-Type: application/json');
     echo json_encode($res);
     exit;
 }
