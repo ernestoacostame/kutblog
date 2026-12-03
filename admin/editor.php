@@ -34,6 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $target_status = 'scheduled';
         }
 
+        $was_published = ($post && ($post['status'] ?? '') === 'published');
         $data = [
             'title'          => trim($_POST['title'] ?? ''),
             'content'        => $_POST['content'] ?? '',
@@ -55,6 +56,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'original_slug'  => $slug,
             'created_at'     => $post_created_at,
         ];
+        if (!empty($post['newsletter_sent_at'])) {
+            $data['newsletter_sent_at'] = $post['newsletter_sent_at'];
+        }
+        if ($target_status === 'scheduled' && !empty($_POST['newsletter_broadcast']) && empty($post['newsletter_sent_at'])) {
+            $data['newsletter_broadcast'] = 1;
+        }
         if (!$data['title']) { $error = __("editor_error_title"); }
         else {
             if (cms_plugin_is_active('kutpod')) {
@@ -88,12 +95,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     require_once dirname(__DIR__) . '/plugins/fediverse/activitypub.php';
                     if ($post['status'] === 'published') {
                         $resend = !empty($_POST['fediverse_resend']);
-                        ap_publish_article($post, $resend);
+                        // Solo federar si es primera publicación o si se marcó explícitamente reenviar
+                        if (!$was_published || $resend) {
+                            ap_publish_article($post, $resend);
+                        }
                     } elseif ($post['status'] === 'draft' || $post['status'] === 'scheduled') {
                         // Si estaba federado y se pasa a borrador o programado, eliminar la publicación en el Fediverso
                         ap_delete_article($slug);
                     }
-                } elseif (cms_plugin_is_active('fediverse-account') && $post['status'] === 'published' && !empty($_POST['fa_publish'])) {
+                } elseif (cms_plugin_is_active('fediverse-account') && $post['status'] === 'published' && (!empty($_POST['fa_publish']) || !empty($_POST['fa_resend']))) {
                     require_once dirname(__DIR__) . '/plugins/fediverse-account/fediverse-account.php';
                     $faForce = !empty($_POST['fa_resend']);
                     $faRes = fa_publish_article($post, $faForce);
@@ -106,12 +116,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
 
-                // Envío de Newsletter al publicar de inmediato (los programados se enviarán al llegar la fecha)
-                if (cms_plugin_is_active('newsletter') && $post['status'] === 'published' && !empty($_POST['newsletter_broadcast'])) {
+                // Envío de Newsletter al publicar (solo si se marcó explícitamente enviar o reenviar)
+                $nlAlreadySent = !empty($post['newsletter_sent_at']);
+                $nlShouldSend = $nlAlreadySent
+                    ? !empty($_POST['newsletter_resend'])
+                    : !empty($_POST['newsletter_broadcast']);
+                if (cms_plugin_is_active('newsletter') && $post['status'] === 'published' && $nlShouldSend) {
                     require_once dirname(__DIR__) . '/core/newsletter.php';
                     if (function_exists('newsletter_broadcast_post')) {
-                        $nRes = newsletter_broadcast_post($post, !empty($_POST['newsletter_resend']));
+                        $nRes = newsletter_broadcast_post($post, $nlAlreadySent && !empty($_POST['newsletter_resend']));
                         if (!empty($nRes['sent'])) {
+                            $post = get_content($type, $new_slug) ?: $post;
                             $msg .= ' · Boletín enviado a ' . $nRes['sent'] . ' suscriptores';
                         }
                     }
@@ -675,7 +690,7 @@ admin_header(($is_new ? __raw('editor_new_article') : __raw('editor_edit_article
                 require_once dirname(__DIR__) . '/plugins/fediverse-account/fediverse-account.php';
                 $faCfg = fa_config();
                 $faHasUrl = !empty($post['mastodon_url']);
-                $faChecked = !$faHasUrl && !empty($faCfg['auto_publish']);
+                $faChecked = $is_new && !$faHasUrl && !empty($faCfg['auto_publish']);
             ?>
               <div style="margin-top:0.6rem; padding-top:0.6rem; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:0.35rem;">
                 <label style="display:flex; align-items:center; gap:0.45rem; font-size:0.84rem; cursor:pointer;">
@@ -824,7 +839,6 @@ admin_header(($is_new ? __raw('editor_new_article') : __raw('editor_edit_article
                 <input type="checkbox" name="newsletter_resend" value="1" style="width:auto; margin:0">
                 <strong>Reenviar a los suscriptores</strong>
               </label>
-              <input type="hidden" name="newsletter_broadcast" value="1">
             <?php else: ?>
               <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer; font-size:0.82rem; color:var(--text)">
                 <input type="checkbox" name="newsletter_broadcast" value="1" style="width:auto; margin:0">
