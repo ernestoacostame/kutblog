@@ -6219,12 +6219,9 @@ document.getElementById('font-size-down')?.addEventListener('click', () => apply
 applyEditorFontSize(editorFontSize);
 
 // ── Article Preview ───────────────────────────────────────────────────────
-const previewBtn   = document.getElementById('preview-btn');
 const postSlug     = <?= json_encode($post['slug'] ?? '') ?>;
 const postType     = <?= json_encode($type) ?>;
 const siteBase     = <?= json_encode(base_url()) ?>;
-
-previewBtn?.addEventListener('click', openPreview);
 
 function openPreview() {
   if (typeof window.hideImageBubble === 'function') {
