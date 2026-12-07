@@ -1369,14 +1369,23 @@ mark.find-match.current {
   .desk-sheet {
     padding: 1.5rem 1.25rem 4rem !important;
   }
+  .desk-chrome {
+    padding: 1rem 1.25rem !important;
+    margin: -1.5rem -1.25rem 1.5rem !important;
+  }
 }
 
 .desk-chrome {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 90 !important;
+  background: var(--surface) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  padding-bottom: 1.25rem !important;
-  margin-bottom: 2rem !important;
+  padding: 1.15rem 3rem !important;
+  margin: -2.25rem -3rem 2rem !important;
+  border-radius: var(--radius) var(--radius) 0 0 !important;
   border-bottom: 1px solid var(--border) !important;
   gap: 1rem !important;
   flex-wrap: wrap !important;
