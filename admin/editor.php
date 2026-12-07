@@ -4011,6 +4011,61 @@ const htmlToolbar  = document.getElementById('html-toolbar');
       }
     }) : null;
 
+    const EmbedNode = Node ? Node.create({
+      name: 'embedBlock',
+      group: 'block',
+      atom: true,
+      selectable: true,
+      draggable: true,
+      addAttributes() {
+        return {
+          src: { default: '' },
+          title: { default: 'Video embed' }
+        };
+      },
+      parseHTML() {
+        return [
+          {
+            tag: 'div.yt-embed',
+            getAttrs: el => {
+              const iframe = el.querySelector('iframe');
+              if (!iframe) return false;
+              return {
+                src: iframe.getAttribute('src') || '',
+                title: iframe.getAttribute('title') || 'Video embed'
+              };
+            }
+          },
+          {
+            tag: 'iframe',
+            getAttrs: el => {
+              const src = el.getAttribute('src') || '';
+              if (!src) return false;
+              return {
+                src,
+                title: el.getAttribute('title') || 'Video embed'
+              };
+            }
+          }
+        ];
+      },
+      renderHTML({ HTMLAttributes }) {
+        return [
+          'div',
+          { class: 'yt-embed' },
+          [
+            'iframe',
+            {
+              src: HTMLAttributes.src,
+              title: HTMLAttributes.title || 'Video embed',
+              allowfullscreen: 'allowfullscreen',
+              loading: 'lazy'
+            }
+          ]
+        ];
+      }
+    }) : null;
+
     const extensions = [
       StarterKit.configure({
         heading: { levels: [2, 3, 4] },
@@ -4032,6 +4087,7 @@ const htmlToolbar  = document.getElementById('html-toolbar');
     ];
     if (TextAlign) extensions.push(TextAlign);
     if (GalleryNode) extensions.push(GalleryNode);
+    if (EmbedNode) extensions.push(EmbedNode);
 
     if (Node) {
       const TableNode = Node.create({

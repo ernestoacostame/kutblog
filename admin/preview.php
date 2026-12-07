@@ -29,14 +29,7 @@ if (($post['content_format'] ?? 'html') === 'markdown' && function_exists('flux_
 }
 
 // Auto-embed YouTube URLs
-$post['content'] = preg_replace_callback(
-    '#(?:<p>)?\s*(https?://(?:www\.)?(?:youtube\.com/watch\?v=|youtu\.be/)([\w\-]{11})[^\s<]*)\s*(?:</p>)?#i',
-                                         function ($m) {
-                                             return '<div class="yt-embed"><iframe src="https://www.youtube-nocookie.com/embed/' . $m[2]
-                                             . '" title="YouTube video" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>';
-                                         },
-                                         $post['content'] ?? ''
-);
+$post['content'] = kut_auto_embed_youtube($post['content'] ?? '', 'yt-embed');
 
 // Add a draft banner if the article is not published
 $is_draft = ($post['status'] ?? 'draft') !== 'published';

@@ -8,15 +8,7 @@ if (($post['content_format'] ?? '') === 'markdown' && function_exists('flux_mark
 }
 
 // Auto-embed YouTube URLs
-$content = preg_replace_callback(
-    '#(?:<p>)?\s*(https?://(?:www\.)?(?:youtube\.com/watch\?v=|youtu\.be/)([\w\-]{11})[^\s<]*)\s*(?:</p>)?#i',
-    function($m) {
-        $vid_id = $m[2];
-        return '<div class="video-container"><iframe src="https://www.youtube-nocookie.com/embed/' . $vid_id
-             . '" title="YouTube video" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>';
-    },
-    $content
-);
+$content = kut_auto_embed_youtube($content, 'video-container');
 
 // Sanitizar enlaces y recursos file:/// para prevenir Security Error en navegadores
 $content = preg_replace_callback('/<a\s+[^>]*href=["\']file:\/\/[^"\']*["\'][^>]*>(.*?)<\/a>/is', function($m) {

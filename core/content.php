@@ -660,4 +660,34 @@ function media_scan_usages(): array {
     ];
 }
 
+/**
+ * Convierte URLs sueltas de YouTube (en texto plano o como enlace <p><a href="...">url</a></p>)
+ * en embeds responsivos con youtube-nocookie.com.
+ */
+function kut_auto_embed_youtube(string $content, string $wrapperClass = 'yt-embed'): string {
+    $ytUrlPattern = 'https?://(?:www\.|m\.)?(?:youtube\.com/(?:watch\?(?:[^"\'\s<]*&)?v=|shorts/|live/|embed/)|youtu\.be/)([\w\-]{11})[^\s<"]*';
+
+    // 1. Párrafo con enlace pegado en WYSIWYG: <p><a href="YT">https://...</a></p>
+    $content = preg_replace_callback(
+        '#<p(?:\s+[^>]*)?>\s*<a\s+[^>]*href=["\'](' . $ytUrlPattern . ')["\'][^>]*>\s*https?://[^<]+</a>\s*</p>#i',
+        function($m) use ($wrapperClass) {
+            return '<div class="' . $wrapperClass . '"><iframe src="https://www.youtube-nocookie.com/embed/' . $m[2]
+                 . '" title="YouTube video" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>';
+        },
+        $content
+    );
+
+    // 2. URL suelta en su propia línea o párrafo: <p>https://...</p> o línea independiente
+    $content = preg_replace_callback(
+        '#(?:^|<p(?:\s+[^>]*)?>)\s*(' . $ytUrlPattern . ')\s*(?:</p>|$)#im',
+        function($m) use ($wrapperClass) {
+            return '<div class="' . $wrapperClass . '"><iframe src="https://www.youtube-nocookie.com/embed/' . $m[2]
+                 . '" title="YouTube video" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>';
+        },
+        $content
+    );
+
+    return $content;
+}
+
 
