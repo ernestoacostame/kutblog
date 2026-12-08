@@ -392,7 +392,7 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 });
 
-const CMS_CSRF = <?= json_encode($csrf) ?>;
+let CMS_CSRF = <?= json_encode($csrf) ?>;
 
 function cmsSaveToken(e) {
   e.preventDefault();
@@ -411,6 +411,7 @@ function cmsSaveToken(e) {
   })
     .then(r => r.json())
     .then(data => {
+      if (data && data.csrf) CMS_CSRF = data.csrf;
       if (data.success) {
         status.style.color = 'var(--green)';
         status.textContent = '✓ Token guardado correctamente. Recargando...';
@@ -455,6 +456,7 @@ function cmsUpdateCheck() {
   fetch('<?= base_url() ?>/api/update.php?action=check')
     .then(r => r.json())
     .then(data => {
+      if (data && data.csrf) CMS_CSRF = data.csrf;
       if (data.error) {
         status.style.background = 'rgba(248, 113, 113, 0.1)';
         status.style.color = 'var(--red)';
@@ -624,6 +626,7 @@ function cmsUpdateRollback() {
   })
     .then(r => r.json())
     .then(data => {
+      if (data && data.csrf) CMS_CSRF = data.csrf;
       if (data.error) {
         status.style.background = 'rgba(248, 113, 113, 0.1)';
         status.style.color = 'var(--red)';
@@ -689,6 +692,7 @@ function cmsUpdateRollbackSpecific(backupFile) {
   })
     .then(r => r.json())
     .then(data => {
+      if (data && data.csrf) CMS_CSRF = data.csrf;
       if (!status) return;
       if (data.error) {
         status.style.background = 'rgba(248, 113, 113, 0.1)';
@@ -727,6 +731,7 @@ function cmsDeleteBackupFile(backupFile) {
   })
     .then(r => r.json())
     .then(data => {
+      if (data && data.csrf) CMS_CSRF = data.csrf;
       if (data.error) {
         alert('Error: ' + data.error);
         if (status) status.style.display = 'none';
@@ -752,6 +757,7 @@ function cmsDeleteBackupsBulk() {
   })
     .then(r => r.json())
     .then(data => {
+      if (data && data.csrf) CMS_CSRF = data.csrf;
       if (data.error) {
         alert('Error: ' + data.error);
       } else {
@@ -770,6 +776,7 @@ function cmsDeleteAllBackups() {
   })
     .then(r => r.json())
     .then(data => {
+      if (data && data.csrf) CMS_CSRF = data.csrf;
       if (data.error) {
         alert('Error: ' + data.error);
       } else {
@@ -788,6 +795,7 @@ function cmsClearUpdateHistory() {
   })
     .then(r => r.json())
     .then(data => {
+      if (data && data.csrf) CMS_CSRF = data.csrf;
       if (data.error) {
         alert('Error: ' + data.error);
       } else {

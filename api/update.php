@@ -44,6 +44,9 @@ switch ($action) {
     // Comprobar si hay actualizaciones disponibles
     case 'check':
         $result = cms_update_check();
+        if (is_array($result)) {
+            $result['csrf'] = generate_csrf();
+        }
         echo json_encode($result, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         break;
 

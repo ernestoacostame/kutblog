@@ -272,7 +272,7 @@ return [
 
     // ── Login ─────────────────────────────────────────────────────────────
     'login_title'       => 'Panel de administración',
-    'login_username'    => 'Usuario',
+    'login_username'    => 'Usuario o Correo Electrónico',
     'login_password'    => 'Contraseña',
     'login_btn'         => 'Iniciar sesión',
     'login_back'        => '← Volver al sitio',

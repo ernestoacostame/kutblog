@@ -272,7 +272,7 @@ return [
 
     // ── Login ─────────────────────────────────────────────────────────────
     'login_title'       => 'Admin Panel',
-    'login_username'    => 'Username',
+    'login_username'    => 'Username or Email',
     'login_password'    => 'Password',
     'login_btn'         => 'Sign In',
     'login_back'        => '← Back to site',
