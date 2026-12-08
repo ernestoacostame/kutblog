@@ -54,14 +54,24 @@ function sanitize_user_filename(string $username): string {
 }
 
 /**
- * Retrieves a user by username.
+ * Retrieves a user by username or email.
  */
 function get_user(string $username): ?array {
     users_init();
     $file = USERS_PATH . '/' . sanitize_user_filename($username) . '.json';
-    if (!file_exists($file)) return null;
-    $data = json_decode(file_get_contents($file), true);
-    return is_array($data) ? $data : null;
+    if (file_exists($file)) {
+        $data = json_decode(file_get_contents($file), true);
+        return is_array($data) ? $data : null;
+    }
+    if (str_contains($username, '@')) {
+        foreach (glob(USERS_PATH . '/*.json') ?: [] as $f) {
+            $data = json_decode(file_get_contents($f), true);
+            if (is_array($data) && !empty($data['email']) && strcasecmp((string)$data['email'], $username) === 0) {
+                return $data;
+            }
+        }
+    }
+    return null;
 }
 
 /**
