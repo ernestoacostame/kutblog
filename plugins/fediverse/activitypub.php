@@ -587,6 +587,15 @@ function ap_publish_article(array $post, bool $resend = false): void {
 
     ap_log("Outbox: Artículo '$slug' publicado. Cola de envío iniciada.");
 
+    // Entrega inmediata sincrónica (hasta 25 destinos) para no depender solo de exec/cron
+    if (function_exists('ap_deliver_pending') && !empty($followers)) {
+        try {
+            ap_deliver_pending(min(count($followers), 25));
+        } catch (Throwable $e) {
+            ap_log("Entrega inmediata de Create: " . $e->getMessage());
+        }
+    }
+
     // Trigger delivery queue worker asynchronously
     ap_trigger_delivery();
 }
@@ -746,7 +755,7 @@ function ap_post_signed(string $url, string $body): void {
     $resp = curl_exec($ch);
     $http = curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $err = curl_error($ch);
-    curl_close($ch);
+    unset($ch);
     
     if ($http >= 400 || $resp === false) {
         ap_log("Entrega fallida a $url: HTTP $http $err.");
@@ -933,7 +942,7 @@ function ap_fetch_actor(string $url): ?array {
         CURLOPT_TIMEOUT => 5,
     ]);
     $r = curl_exec($ch);
-    curl_close($ch);
+    unset($ch);
     return $r ? json_decode($r, true) : null;
 }
 
@@ -955,7 +964,7 @@ function ap_resolve_webfinger(string $acct): ?array {
         CURLOPT_TIMEOUT => 10,
     ]);
     $r = curl_exec($ch);
-    curl_close($ch);
+    unset($ch);
     $res = $r ? json_decode($r, true) : null;
     
     if (!$res || empty($res['links'])) return null;

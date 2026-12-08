@@ -93,26 +93,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($type === 'articles') {
                 if (cms_plugin_is_active('fediverse')) {
                     require_once dirname(__DIR__) . '/plugins/fediverse/activitypub.php';
-                    if ($post['status'] === 'published') {
-                        $resend = !empty($_POST['fediverse_resend']);
+                    $apAction = $_POST['fediverse_action'] ?? '';
+                    if (!empty($_POST['fediverse_delete']) || $apAction === 'delete') {
+                        ap_delete_article($slug);
+                        $msg .= ' · Publicación eliminada del Fediverso';
+                    } elseif ($post['status'] === 'published') {
+                        $resend = !empty($_POST['fediverse_resend']) || $apAction === 'resend';
                         // Solo federar si es primera publicación o si se marcó explícitamente reenviar
                         if (!$was_published || $resend) {
                             ap_publish_article($post, $resend);
+                            if ($resend) {
+                                $msg .= ' · Reenviado al Fediverso';
+                            }
                         }
                     } elseif ($post['status'] === 'draft' || $post['status'] === 'scheduled') {
                         // Si estaba federado y se pasa a borrador o programado, eliminar la publicación en el Fediverso
                         ap_delete_article($slug);
                     }
-                } elseif (cms_plugin_is_active('fediverse-account') && $post['status'] === 'published' && (!empty($_POST['fa_publish']) || !empty($_POST['fa_resend']))) {
+                } elseif (cms_plugin_is_active('fediverse-account')) {
                     require_once dirname(__DIR__) . '/plugins/fediverse-account/fediverse-account.php';
-                    $faForce = !empty($_POST['fa_resend']);
-                    $faRes = fa_publish_article($post, $faForce);
-                    if (!empty($faRes['ok']) && !empty($faRes['url']) && empty($faRes['skipped'])) {
-                        $post['mastodon_url'] = $faRes['url'];
-                        save_content($type, $post);
-                        $msg .= ' · Publicado en Fediverso (Cuenta)';
-                    } elseif (empty($faRes['ok']) && !empty($faRes['error'])) {
-                        $msg .= ' · Aviso Fediverso (Cuenta): ' . $faRes['error'];
+                    $faAction  = $_POST['fa_action'] ?? '';
+                    $faDel     = !empty($_POST['fa_delete']) || $faAction === 'delete_toot';
+                    $faRepub   = !empty($_POST['fa_resend']) || $faAction === 'republish_toot';
+                    $faPublish = !empty($_POST['fa_publish']);
+
+                    if ($faDel && !empty($post['mastodon_url'])) {
+                        $delRes = fa_delete_status((string)$post['mastodon_url']);
+                        if (!empty($delRes['ok'])) {
+                            $post['mastodon_url'] = '';
+                            save_content($type, $post);
+                            $msg .= ' · Toot eliminado del Fediverso';
+                        } else {
+                            $msg .= ' · Aviso al eliminar toot: ' . ($delRes['error'] ?? 'error desconocido');
+                        }
+                    }
+
+                    if ($post['status'] === 'published' && ($faRepub || ($faPublish && $faAction !== 'delete_toot'))) {
+                        $faForce = $faRepub;
+                        $faRes = fa_publish_article($post, $faForce);
+                        if (!empty($faRes['ok']) && !empty($faRes['url']) && empty($faRes['skipped'])) {
+                            $post['mastodon_url'] = $faRes['url'];
+                            save_content($type, $post);
+                            $msg .= ' · Publicado en Fediverso (Cuenta)';
+                        } elseif (empty($faRes['ok']) && !empty($faRes['error'])) {
+                            $msg .= ' · Aviso Fediverso (Cuenta): ' . $faRes['error'];
+                        }
                     }
                 }
 
@@ -702,6 +727,18 @@ admin_header(($is_new ? __raw('editor_new_article') : __raw('editor_edit_article
                   <input type="checkbox" name="fa_resend" value="1">
                   <span>Volver a publicar (reemplazar URL de Mastodon)</span>
                 </label>
+                <label style="display:flex; align-items:center; gap:0.45rem; font-size:0.8rem; color:var(--red, #e5534b); cursor:pointer;">
+                  <input type="checkbox" name="fa_delete" value="1">
+                  <span>Eliminar toot actual al guardar</span>
+                </label>
+                <div style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.25rem;">
+                  <button type="submit" name="fa_action" value="republish_toot" class="btn btn-secondary btn-sm" style="font-size:0.76rem; padding:3px 8px;">
+                    ↻ Volver a publicar
+                  </button>
+                  <button type="submit" name="fa_action" value="delete_toot" class="btn btn-secondary btn-sm" style="font-size:0.76rem; padding:3px 8px; color:var(--red, #e5534b);" onclick="return confirm('¿Eliminar este toot de Mastodon?');">
+                    🗑 Eliminar toot
+                  </button>
+                </div>
                 <?php endif; ?>
               </div>
             <?php endif; ?>
@@ -778,6 +815,16 @@ admin_header(($is_new ? __raw('editor_new_article') : __raw('editor_edit_article
             </label>
             <div class="sheet-hint">
               Vuelve a compartir este artículo con tus seguidores.
+            </div>
+            <div style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.55rem;">
+              <button type="submit" name="fediverse_action" value="resend" class="btn btn-secondary btn-sm" style="font-size:0.76rem; padding:3px 8px;">
+                ↻ Volver a publicar
+              </button>
+              <?php if ($status): ?>
+              <button type="submit" name="fediverse_action" value="delete" class="btn btn-secondary btn-sm" style="font-size:0.76rem; padding:3px 8px; color:var(--red, #e5534b);" onclick="return confirm('¿Eliminar esta publicación del Fediverso (enviar Delete)?');">
+                🗑 Eliminar toot
+              </button>
+              <?php endif; ?>
             </div>
           </div>
           <?php endif; ?>

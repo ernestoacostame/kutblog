@@ -67,7 +67,7 @@ function fa_http_request(string $url, string $method = 'GET', array $headers = [
     $resp = curl_exec($ch);
     $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $err  = curl_error($ch);
-    curl_close($ch);
+    unset($ch);
     return ['code' => $code, 'body' => (string)$resp, 'error' => $err];
 }
 
@@ -201,4 +201,38 @@ function fa_publish_article(array $post, bool $force = false): array {
     }
 
     return ['ok' => false, 'error' => $json['error'] ?? ('HTTP ' . $res['code'])];
+}
+
+function fa_extract_status_id(string $mastodonUrl): ?string {
+    $path = parse_url(trim($mastodonUrl), PHP_URL_PATH) ?: '';
+    if ($path === '') return null;
+    if (preg_match('#/@[^/]+/([A-Za-z0-9]+)$#', $path, $m)) return $m[1];
+    if (preg_match('#/(?:statuses|notice|objects)/([A-Za-z0-9]+)$#', $path, $m)) return $m[1];
+    if (preg_match('#/(\d+)$#', $path, $m)) return $m[1];
+    return null;
+}
+
+function fa_delete_status(string $mastodonUrl): array {
+    if (cms_plugin_is_active('fediverse')) {
+        return ['ok' => false, 'error' => 'Fediverso (Instancia) está activo'];
+    }
+    $cfg  = fa_config();
+    $inst = rtrim((string)$cfg['instance_url'], '/');
+    $tok  = trim((string)$cfg['access_token']);
+    if ($inst === '' || $tok === '') {
+        return ['ok' => false, 'error' => 'Configura la instancia y el token en Plugins → Fediverso (Cuenta).'];
+    }
+    $statusId = fa_extract_status_id($mastodonUrl);
+    if (!$statusId) {
+        return ['ok' => false, 'error' => 'No se pudo extraer el ID del toot desde la URL.'];
+    }
+    $res = fa_http_request($inst . '/api/v1/statuses/' . rawurlencode($statusId), 'DELETE', [
+        'Authorization: Bearer ' . $tok,
+        'Accept: application/json',
+    ]);
+    if (($res['code'] >= 200 && $res['code'] < 300) || $res['code'] === 404) {
+        return ['ok' => true];
+    }
+    $json = json_decode($res['body'], true);
+    return ['ok' => false, 'error' => $json['error'] ?? ('HTTP ' . $res['code'] . ($res['error'] ? ' ' . $res['error'] : ''))];
 }
