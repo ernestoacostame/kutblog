@@ -101,9 +101,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $resend = !empty($_POST['fediverse_resend']) || $apAction === 'resend';
                         // Solo federar si es primera publicación o si se marcó explícitamente reenviar
                         if (!$was_published || $resend) {
+                            if ($resend) {
+                                // Eliminar el toot anterior antes de publicar el nuevo con fecha actual
+                                ap_delete_article($slug);
+                            }
                             ap_publish_article($post, $resend);
                             if ($resend) {
-                                $msg .= ' · Reenviado al Fediverso';
+                                $msg .= ' · Toot anterior eliminado y reenviado al Fediverso';
                             }
                         }
                     } elseif ($post['status'] === 'draft' || $post['status'] === 'scheduled') {
@@ -113,8 +117,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } elseif (cms_plugin_is_active('fediverse-account')) {
                     require_once dirname(__DIR__) . '/plugins/fediverse-account/fediverse-account.php';
                     $faAction  = $_POST['fa_action'] ?? '';
-                    $faDel     = !empty($_POST['fa_delete']) || $faAction === 'delete_toot';
                     $faRepub   = !empty($_POST['fa_resend']) || $faAction === 'republish_toot';
+                    $faDel     = !empty($_POST['fa_delete']) || $faAction === 'delete_toot' || $faRepub;
                     $faPublish = !empty($_POST['fa_publish']);
 
                     if ($faDel && !empty($post['mastodon_url'])) {

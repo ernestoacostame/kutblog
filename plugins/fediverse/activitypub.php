@@ -551,13 +551,17 @@ function ap_publish_article(array $post, bool $resend = false): void {
     
     $excerpt = strip_tags($post['excerpt'] ?? substr(strip_tags($content), 0, 400));
 
+    $publishedAt = $resend
+        ? gmdate('Y-m-d\TH:i:s\Z')
+        : gmdate('Y-m-d\TH:i:s\Z', strtotime($post['created_at'] ?? 'now'));
+
     $note = [
         'id' => $noteId,
         'type' => 'Note',
         'attributedTo' => $actor,
         'to' => ['https://www.w3.org/ns/activitystreams#Public'],
         'cc' => ["$actor/followers"],
-        'published' => gmdate('Y-m-d\TH:i:s\Z', strtotime($post['created_at'] ?? 'now')),
+        'published' => $publishedAt,
         'url' => "$base/article/{$slug}",
         'content' => "<p><strong>" . htmlspecialchars($post['title']) . "</strong></p>"
                      . "<p>" . htmlspecialchars($excerpt) . "</p>"
@@ -606,59 +610,83 @@ function ap_delete_article(string $slug): void {
     $username = cms_config()['fediverse_username'] ?? 'blog';
     $base = ap_base_url();
     $actor = "$base/users/$username";
-    
-    // Obtener el noteId real de la actividad Create previa en el outbox
-    $noteId = "$actor/notes/{$slug}";
-    $existing = ap_one("SELECT object_json FROM ap_outbox WHERE type = 'Create' AND activity_id LIKE ? ORDER BY id DESC LIMIT 1", ["%$slug%"]);
-    if ($existing) {
-        $createData = json_decode($existing['object_json'], true);
-        if (!empty($createData['object']['id'])) {
-            $noteId = $createData['object']['id'];
+
+    // Recopilar todos los noteId de actividades Create previas para este slug
+    $noteIds = [];
+    $outboxIds = [];
+    $rows = ap_q(
+        "SELECT id, activity_id, object_json FROM ap_outbox WHERE type = 'Create' AND (activity_id LIKE ? OR activity_id LIKE ?) ORDER BY id DESC",
+        ["%/activities/{$slug}", "%/activities/{$slug}-%"]
+    );
+    foreach ($rows as $row) {
+        $actTail = substr((string)$row['activity_id'], strrpos((string)$row['activity_id'], '/') + 1);
+        if ($actTail !== $slug && !preg_match('/^' . preg_quote($slug, '/') . '-\d+$/', $actTail)) {
+            continue;
+        }
+        $outboxIds[] = (int)$row['id'];
+        $createData = json_decode((string)$row['object_json'], true);
+        $nid = $createData['object']['id'] ?? '';
+        if ($nid !== '') {
+            $noteIds[$nid] = true;
         }
     }
-
-    $actId = "$actor/activities/delete-" . bin2hex(random_bytes(8));
-
-    // Estructura Delete estandarizada W3C / Mastodon con Tombstone
-    $activity = [
-        '@context' => 'https://www.w3.org/ns/activitystreams',
-        'id'       => $actId,
-        'type'     => 'Delete',
-        'actor'    => $actor,
-        'to'       => ['https://www.w3.org/ns/activitystreams#Public'],
-        'cc'       => ["$actor/followers"],
-        'object'   => [
-            'id'   => $noteId,
-            'type' => 'Tombstone'
-        ]
-    ];
-
-    $oid = ap_exec("INSERT INTO ap_outbox (activity_id, type, object_json) VALUES (?, ?, ?)",
-        [$actId, 'Delete', json_encode($activity, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)]);
+    if (empty($noteIds)) {
+        $noteIds["$actor/notes/{$slug}"] = true;
+    }
 
     // Recopilar inboxes de seguidores y de instancias que interactuaron
     $inboxes = [];
     foreach (ap_q("SELECT DISTINCT inbox FROM ap_followers WHERE inbox != ''") as $f) {
         $inboxes[$f['inbox']] = true;
     }
-    foreach (ap_q("SELECT DISTINCT actor_url FROM ap_interactions WHERE note_id = ? OR note_id LIKE ?", [$noteId, "%$slug%"]) as $i) {
-        $u = parse_url($i['actor_url']);
-        if (!empty($u['host']) && !empty($u['scheme'])) {
-            $inboxes["{$u['scheme']}://{$u['host']}/inbox"] = true;
+    foreach (array_keys($noteIds) as $nid) {
+        foreach (ap_q("SELECT DISTINCT actor_url FROM ap_interactions WHERE note_id = ?", [$nid]) as $i) {
+            $u = parse_url($i['actor_url']);
+            if (!empty($u['host']) && !empty($u['scheme'])) {
+                $inboxes["{$u['scheme']}://{$u['host']}/inbox"] = true;
+            }
         }
     }
 
     $ins = ap_db()->prepare("INSERT INTO ap_delivery (outbox_id, inbox) VALUES (?, ?)");
-    foreach (array_keys($inboxes) as $inbox) {
-        $ins->execute([$oid, $inbox]);
+    foreach (array_keys($noteIds) as $noteId) {
+        $actId = "$actor/activities/delete-" . bin2hex(random_bytes(8));
+
+        // Estructura Delete estandarizada W3C / Mastodon con Tombstone
+        $activity = [
+            '@context' => 'https://www.w3.org/ns/activitystreams',
+            'id'       => $actId,
+            'type'     => 'Delete',
+            'actor'    => $actor,
+            'to'       => ['https://www.w3.org/ns/activitystreams#Public'],
+            'cc'       => ["$actor/followers"],
+            'object'   => [
+                'id'   => $noteId,
+                'type' => 'Tombstone'
+            ]
+        ];
+
+        $oid = ap_exec("INSERT INTO ap_outbox (activity_id, type, object_json) VALUES (?, ?, ?)",
+            [$actId, 'Delete', json_encode($activity, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)]);
+
+        foreach (array_keys($inboxes) as $inbox) {
+            $ins->execute([$oid, $inbox]);
+        }
     }
 
-    ap_log("Outbox: Envío de eliminación de '$slug' encolada para " . count($inboxes) . " destinos.");
+    // Eliminar los Create anteriores del outbox para que el estado refleje la eliminación
+    if (!empty($outboxIds)) {
+        $ph = implode(',', array_fill(0, count($outboxIds), '?'));
+        ap_exec("DELETE FROM ap_delivery WHERE outbox_id IN ($ph)", $outboxIds);
+        ap_exec("DELETE FROM ap_outbox WHERE id IN ($ph)", $outboxIds);
+    }
+
+    ap_log("Outbox: Envío de eliminación de '$slug' (" . count($noteIds) . " nota(s)) encolada para " . count($inboxes) . " destinos.");
 
     // Entrega inmediata sincrónica para no depender exclusivamente de cron en segundo plano
     if (function_exists('ap_deliver_pending') && !empty($inboxes)) {
         try {
-            ap_deliver_pending(count($inboxes));
+            ap_deliver_pending(count($inboxes) * count($noteIds));
         } catch (Throwable $e) {
             ap_log("Entrega inmediata de Delete: " . $e->getMessage());
         }
