@@ -929,7 +929,8 @@ img.align-full, .prose img.align-full {
 }
 
 /* Responsive YouTube Video */
-.video-container {
+.video-container,
+.yt-embed {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -940,7 +941,8 @@ img.align-full, .prose img.align-full {
   background: #000;
 }
 
-.video-container iframe {
+.video-container iframe,
+.yt-embed iframe {
   position: absolute;
   top: 0;
   left: 0;

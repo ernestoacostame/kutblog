@@ -847,7 +847,8 @@ button {
   opacity: 0.85;
 }
 
-.yt-embed {
+.yt-embed,
+.video-container {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -857,7 +858,8 @@ button {
   box-shadow: var(--card-shadow);
 }
 
-.yt-embed iframe {
+.yt-embed iframe,
+.video-container iframe {
   position: absolute;
   top: 0;
   left: 0;

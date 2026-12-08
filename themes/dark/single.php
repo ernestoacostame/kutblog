@@ -229,8 +229,8 @@ $article_mastodon_url = $post['mastodon_url'] ?? '';
 }
 
 /* YouTube embed */
-.yt-embed { position: relative; padding-bottom: 56.25%; height: 0; overflow: hidden; margin: 1.5rem 0; border-radius: 4px; }
-.yt-embed iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none; }
+.yt-embed, .video-container { position: relative; width: 100%; padding-bottom: 56.25%; height: 0; overflow: hidden; margin: 1.5rem 0; border-radius: 4px; }
+.yt-embed iframe, .video-container iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none; }
 
 .article-tags { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--border); }
 .tag-pill { background: var(--bg); border: 1px solid var(--border); color: var(--text2); padding: 0.2rem 0.65rem; border-radius: 2px; font-size: 0.78rem; font-weight: 700; text-decoration: none; text-transform: uppercase; letter-spacing: 0.04em; transition: all 0.15s; }
