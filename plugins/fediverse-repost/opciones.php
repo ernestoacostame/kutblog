@@ -65,7 +65,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $gen = fr_generate_for_rule($data, $r, true);
                         $frMsg = "Configuración activada ({$gen} toot(s) programados).";
                     } else {
-                        // Clear pending items of paused rule
                         $data['queue'] = array_values(array_filter(
                             $data['queue'],
                             static fn(array $q): bool => !(($q['rule_id'] ?? '') === $rid && ($q['status'] ?? '') === 'pending')
@@ -209,19 +208,96 @@ $unitLabels = [
 ];
 ?>
 
+<style>
+.fr-wrap { max-width: 1080px; }
+.fr-subtitle { font-size: 0.85rem; color: var(--muted); margin-top: 0.25rem; }
+.fr-subbox {
+  padding: 1.15rem 1.25rem;
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  border-radius: 10px;
+  margin-bottom: 1.35rem;
+}
+.fr-subbox-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 0.85rem;
+}
+.fr-hint { display: block; color: var(--muted); font-size: 0.8rem; margin-top: 0.35rem; }
+.fr-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--text);
+  margin-bottom: 1.25rem;
+}
+.fr-checkbox-label input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+.fr-wrap input[type="time"],
+.fr-wrap input[type="date"],
+.fr-wrap input[type="datetime-local"] {
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  border-radius: var(--radius-sm);
+  padding: 0.55rem 0.8rem;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.9rem;
+  box-shadow: inset 0 1px 1.5px rgba(0,0,0,0.1);
+  transition: border-color 0.15s, box-shadow 0.15s;
+  width: 100%;
+  color-scheme: dark;
+}
+body.scheme-light .fr-wrap input[type="time"],
+body.scheme-light .fr-wrap input[type="date"],
+body.scheme-light .fr-wrap input[type="datetime-local"] {
+  background: #fff;
+  color: #111827;
+  border-color: var(--border2);
+  color-scheme: light;
+}
+.fr-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1.25rem;
+}
+.fr-inline-2 {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 0.75rem;
+}
+.fr-actions {
+  display: flex;
+  gap: 0.4rem;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+}
+@media (max-width: 640px) {
+  .fr-inline-2 { grid-template-columns: 1fr; }
+}
+</style>
+
+<div class="fr-wrap">
 <?php if ($frMsg): ?>
-  <div class="alert alert-success" style="margin-bottom:1rem;"><?= htmlspecialchars($frMsg) ?></div>
+  <div class="alert alert-success"><?= htmlspecialchars($frMsg) ?></div>
 <?php endif; ?>
 <?php if ($frErr): ?>
-  <div class="alert alert-error" style="margin-bottom:1rem;"><?= htmlspecialchars($frErr) ?></div>
+  <div class="alert alert-error"><?= htmlspecialchars($frErr) ?></div>
 <?php endif; ?>
 
 <!-- Estado del backend Fediverso -->
-<div class="card" style="margin-bottom:1.25rem;">
-  <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;">
+<div class="card">
+  <div class="card-header">
     <div>
       <div class="card-title">Fediverso (Republicar Artículos)</div>
-      <div class="card-subtitle">Programa toots automáticos con artículos ya publicados previamente.</div>
+      <div class="fr-subtitle">Programa toots automáticos con artículos ya publicados previamente.</div>
     </div>
     <form method="post" style="margin:0;">
       <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
@@ -229,206 +305,209 @@ $unitLabels = [
       <button type="submit" class="btn btn-secondary btn-sm">▶ Ejecutar cola ahora</button>
     </form>
   </div>
-
-  <div style="display:flex;flex-direction:column;gap:0.65rem;">
-    <div style="padding:10px 14px;border-radius:8px;background:var(--surface2);border:1px solid <?= $backend['ready'] ? 'var(--border)' : '#ef4444' ?>;font-size:0.9rem;display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;">
-      <div>
+  <div class="card-body">
+    <div style="padding:0.9rem 1.1rem;border-radius:var(--radius-sm);background:var(--surface2);border:1px solid <?= $backend['ready'] ? 'var(--border2)' : 'var(--red)' ?>;display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:0.85rem;">
+      <div style="font-size:0.9rem;">
         <strong>Backend activo:</strong> <?= htmlspecialchars($backend['label']) ?> —
-        <span style="color:<?= $backend['ready'] ? 'var(--muted)' : '#f87171' ?>;"><?= htmlspecialchars($backend['detail']) ?></span>
+        <span style="color:<?= $backend['ready'] ? 'var(--text2)' : 'var(--red)' ?>;"><?= htmlspecialchars($backend['detail']) ?></span>
       </div>
       <?php if (!$backend['ready']): ?>
         <a href="<?= htmlspecialchars($baseUrl) ?>/admin/plugins.php" class="btn btn-primary btn-sm">Ir a Plugins</a>
       <?php endif; ?>
     </div>
-    <div style="font-size:0.82rem;color:var(--muted);">
+    <div style="font-size:0.83rem;color:var(--muted);line-height:1.5;">
       Los toots se envían automáticamente con el tráfico del blog (pseudo-cron). Para precisión exacta al minuto, puedes añadir a tu crontab:
-      <code style="background:var(--surface2);padding:2px 6px;border-radius:4px;">* * * * * php <?= htmlspecialchars(__DIR__) ?>/cron.php &gt; /dev/null 2&gt;&amp;1</code>
+      <code style="background:var(--surface2);border:1px solid var(--border);padding:2px 7px;border-radius:4px;color:var(--text2);">* * * * * php <?= htmlspecialchars(__DIR__) ?>/cron.php &gt; /dev/null 2&gt;&amp;1</code>
     </div>
   </div>
 </div>
 
 <!-- Formulario Crear / Editar Configuración -->
-<div class="card" style="margin-bottom:1.25rem;">
-  <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;">
+<div class="card">
+  <div class="card-header">
     <div>
       <div class="card-title"><?= $editingRule ? 'Editar configuración' : 'Nueva configuración de republicación' ?></div>
-      <div class="card-subtitle">Define cuántos toots enviar, de qué rango de fechas y a qué hora publicarlos.</div>
+      <div class="fr-subtitle">Define cuántos toots enviar, de qué rango de fechas y a qué hora publicarlos.</div>
     </div>
     <?php if ($editingRule): ?>
       <a href="<?= htmlspecialchars($selfUrl) ?>" class="btn btn-secondary btn-sm">Cancelar edición</a>
     <?php endif; ?>
   </div>
+  <div class="card-body">
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
+      <input type="hidden" name="fr_action" value="save_rule">
+      <input type="hidden" name="rule_id" value="<?= htmlspecialchars($editingRule['id'] ?? '') ?>">
 
-  <form method="post" style="display:flex;flex-direction:column;gap:1rem;">
-    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
-    <input type="hidden" name="fr_action" value="save_rule">
-    <input type="hidden" name="rule_id" value="<?= htmlspecialchars($editingRule['id'] ?? '') ?>">
-
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem;">
-      <div class="form-group">
-        <label for="fr_name">Nombre de la configuración</label>
-        <input type="text" id="fr_name" name="name" class="form-control" required
-               placeholder="Ej: Clásicos del archivo"
-               value="<?= htmlspecialchars($editingRule['name'] ?? '') ?>">
-      </div>
-
-      <div class="form-group">
-        <label for="fr_quantity">Cantidad de toots</label>
-        <div style="display:flex;gap:8px;">
-          <input type="number" id="fr_quantity" name="quantity" class="form-control" min="1" max="100" required
-                 style="width:95px;" value="<?= (int)($editingRule['quantity'] ?? 1) ?>">
-          <select name="period" class="form-control" style="flex:1;">
-            <?php $curPeriod = $editingRule['period'] ?? 'day'; ?>
-            <option value="day" <?= $curPeriod === 'day' ? 'selected' : '' ?>>Al día</option>
-            <option value="week" <?= $curPeriod === 'week' ? 'selected' : '' ?>>A la semana</option>
-            <option value="month" <?= $curPeriod === 'month' ? 'selected' : '' ?>>Al mes</option>
-            <option value="year" <?= $curPeriod === 'year' ? 'selected' : '' ?>>Al año</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="form-group">
-        <label for="fr_selection_mode">Orden de selección</label>
-        <select id="fr_selection_mode" name="selection_mode" class="form-control">
-          <?php $curSel = $editingRule['selection_mode'] ?? 'random'; ?>
-          <option value="random" <?= $curSel === 'random' ? 'selected' : '' ?>>Aleatorio</option>
-          <option value="oldest_first" <?= $curSel === 'oldest_first' ? 'selected' : '' ?>>Más antiguos primero</option>
-          <option value="newest_first" <?= $curSel === 'newest_first' ? 'selected' : '' ?>>Más recientes primero</option>
-        </select>
-      </div>
-    </div>
-
-    <!-- Rango de fechas de artículos -->
-    <div style="padding:12px 14px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);display:flex;flex-direction:column;gap:0.75rem;">
-      <strong style="font-size:0.9rem;">Rango de fechas de los artículos</strong>
-      <?php $curRangeMode = $editingRule['date_range_mode'] ?? 'all'; ?>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem;align-items:end;">
-        <div class="form-group" style="margin:0;">
-          <label for="fr_date_range_mode">Filtro de fecha</label>
-          <select id="fr_date_range_mode" name="date_range_mode" class="form-control" onchange="frToggleRangeFields()">
-            <option value="all" <?= $curRangeMode === 'all' ? 'selected' : '' ?>>Todos los artículos publicados</option>
-            <option value="last" <?= $curRangeMode === 'last' ? 'selected' : '' ?>>Publicados en los últimos...</option>
-            <option value="older_than" <?= $curRangeMode === 'older_than' ? 'selected' : '' ?>>Publicados hace más de...</option>
-            <option value="between" <?= $curRangeMode === 'between' ? 'selected' : '' ?>>Entre dos fechas exactas</option>
-          </select>
+      <div class="fr-grid-3">
+        <div class="form-group">
+          <label class="form-label" for="fr_name">Nombre de la configuración</label>
+          <input type="text" id="fr_name" name="name" required
+                 placeholder="Ej: Clásicos del archivo"
+                 value="<?= htmlspecialchars($editingRule['name'] ?? '') ?>">
         </div>
 
-        <div id="fr_rel_fields" style="display:flex;gap:8px;">
-          <div class="form-group" style="margin:0;width:100px;">
-            <label for="fr_range_value">Cantidad</label>
-            <input type="number" id="fr_range_value" name="range_value" class="form-control" min="1" max="3650"
-                   value="<?= (int)($editingRule['range_value'] ?? 6) ?>">
-          </div>
-          <div class="form-group" style="margin:0;flex:1;">
-            <label for="fr_range_unit">Unidad</label>
-            <?php $curUnit = $editingRule['range_unit'] ?? 'months'; ?>
-            <select id="fr_range_unit" name="range_unit" class="form-control">
-              <option value="days" <?= $curUnit === 'days' ? 'selected' : '' ?>>Días</option>
-              <option value="months" <?= $curUnit === 'months' ? 'selected' : '' ?>>Meses</option>
-              <option value="years" <?= $curUnit === 'years' ? 'selected' : '' ?>>Años</option>
+        <div class="form-group">
+          <label class="form-label" for="fr_quantity">Cantidad de toots</label>
+          <div class="fr-inline-2">
+            <input type="number" id="fr_quantity" name="quantity" min="1" max="100" required
+                   value="<?= (int)($editingRule['quantity'] ?? 1) ?>">
+            <select name="period">
+              <?php $curPeriod = $editingRule['period'] ?? 'day'; ?>
+              <option value="day" <?= $curPeriod === 'day' ? 'selected' : '' ?>>Al día</option>
+              <option value="week" <?= $curPeriod === 'week' ? 'selected' : '' ?>>A la semana</option>
+              <option value="month" <?= $curPeriod === 'month' ? 'selected' : '' ?>>Al mes</option>
+              <option value="year" <?= $curPeriod === 'year' ? 'selected' : '' ?>>Al año</option>
             </select>
           </div>
         </div>
 
-        <div id="fr_abs_fields" style="display:flex;gap:8px;">
-          <div class="form-group" style="margin:0;flex:1;">
-            <label for="fr_date_from">Desde</label>
-            <input type="date" id="fr_date_from" name="date_from" class="form-control"
-                   value="<?= htmlspecialchars($editingRule['date_from'] ?? '') ?>">
-          </div>
-          <div class="form-group" style="margin:0;flex:1;">
-            <label for="fr_date_to">Hasta</label>
-            <input type="date" id="fr_date_to" name="date_to" class="form-control"
-                   value="<?= htmlspecialchars($editingRule['date_to'] ?? '') ?>">
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Hora de publicación -->
-    <div style="padding:12px 14px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);display:flex;flex-direction:column;gap:0.75rem;">
-      <strong style="font-size:0.9rem;">Hora de publicación de cada toot</strong>
-      <?php $curTimeMode = $editingRule['time_mode'] ?? 'random'; ?>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem;align-items:end;">
-        <div class="form-group" style="margin:0;">
-          <label for="fr_time_mode">Modo de horario</label>
-          <select id="fr_time_mode" name="time_mode" class="form-control" onchange="frToggleTimeFields()">
-            <option value="random" <?= $curTimeMode === 'random' ? 'selected' : '' ?>>Hora aleatoria (Random)</option>
-            <option value="fixed" <?= $curTimeMode === 'fixed' ? 'selected' : '' ?>>Hora fija</option>
+        <div class="form-group">
+          <label class="form-label" for="fr_selection_mode">Orden de selección</label>
+          <select id="fr_selection_mode" name="selection_mode">
+            <?php $curSel = $editingRule['selection_mode'] ?? 'random'; ?>
+            <option value="random" <?= $curSel === 'random' ? 'selected' : '' ?>>Aleatorio</option>
+            <option value="oldest_first" <?= $curSel === 'oldest_first' ? 'selected' : '' ?>>Más antiguos primero</option>
+            <option value="newest_first" <?= $curSel === 'newest_first' ? 'selected' : '' ?>>Más recientes primero</option>
           </select>
         </div>
+      </div>
 
-        <div id="fr_fixed_fields" class="form-group" style="margin:0;">
-          <label for="fr_fixed_times">Hora(s) fija(s) (HH:MM)</label>
-          <input type="text" id="fr_fixed_times" name="fixed_times" class="form-control"
-                 placeholder="09:00 o 09:00, 15:30, 20:00"
-                 value="<?= htmlspecialchars(implode(', ', $editingRule['fixed_times'] ?? ['09:00'])) ?>">
-          <small style="color:var(--muted);">Separa varias horas con coma si envías más de 1 toot al día.</small>
-        </div>
-
-        <div id="fr_random_fields" style="display:flex;gap:8px;">
-          <div class="form-group" style="margin:0;flex:1;">
-            <label for="fr_random_start">Desde (hora)</label>
-            <input type="time" id="fr_random_start" name="random_start" class="form-control"
-                   value="<?= htmlspecialchars($editingRule['random_start'] ?? '08:00') ?>">
+      <!-- Rango de fechas de artículos -->
+      <div class="fr-subbox">
+        <div class="fr-subbox-title">Rango de fechas de los artículos</div>
+        <?php $curRangeMode = $editingRule['date_range_mode'] ?? 'all'; ?>
+        <div class="fr-grid-3" style="align-items:end;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="fr_date_range_mode">Filtro de fecha</label>
+            <select id="fr_date_range_mode" name="date_range_mode" onchange="frToggleRangeFields()">
+              <option value="all" <?= $curRangeMode === 'all' ? 'selected' : '' ?>>Todos los artículos publicados</option>
+              <option value="last" <?= $curRangeMode === 'last' ? 'selected' : '' ?>>Publicados en los últimos...</option>
+              <option value="older_than" <?= $curRangeMode === 'older_than' ? 'selected' : '' ?>>Publicados hace más de...</option>
+              <option value="between" <?= $curRangeMode === 'between' ? 'selected' : '' ?>>Entre dos fechas exactas</option>
+            </select>
           </div>
-          <div class="form-group" style="margin:0;flex:1;">
-            <label for="fr_random_end">Hasta (hora)</label>
-            <input type="time" id="fr_random_end" name="random_end" class="form-control"
-                   value="<?= htmlspecialchars($editingRule['random_end'] ?? '22:00') ?>">
+
+          <div id="fr_rel_fields" class="fr-inline-2">
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="fr_range_value">Cantidad</label>
+              <input type="number" id="fr_range_value" name="range_value" min="1" max="3650"
+                     value="<?= (int)($editingRule['range_value'] ?? 6) ?>">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="fr_range_unit">Unidad</label>
+              <?php $curUnit = $editingRule['range_unit'] ?? 'months'; ?>
+              <select id="fr_range_unit" name="range_unit">
+                <option value="days" <?= $curUnit === 'days' ? 'selected' : '' ?>>Días</option>
+                <option value="months" <?= $curUnit === 'months' ? 'selected' : '' ?>>Meses</option>
+                <option value="years" <?= $curUnit === 'years' ? 'selected' : '' ?>>Años</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="fr_abs_fields" class="form-row" style="gap:0.75rem;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="fr_date_from">Desde</label>
+              <input type="date" id="fr_date_from" name="date_from"
+                     value="<?= htmlspecialchars($editingRule['date_from'] ?? '') ?>">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="fr_date_to">Hasta</label>
+              <input type="date" id="fr_date_to" name="date_to"
+                     value="<?= htmlspecialchars($editingRule['date_to'] ?? '') ?>">
+            </div>
           </div>
         </div>
       </div>
-    </div>
 
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem;">
-      <div class="form-group">
-        <label for="fr_avoid_repeat_days">No repetir mismo artículo durante (días)</label>
-        <input type="number" id="fr_avoid_repeat_days" name="avoid_repeat_days" class="form-control" min="0" max="3650"
-               value="<?= (int)($editingRule['avoid_repeat_days'] ?? 30) ?>">
+      <!-- Hora de publicación -->
+      <div class="fr-subbox">
+        <div class="fr-subbox-title">Hora de publicación de cada toot</div>
+        <?php $curTimeMode = $editingRule['time_mode'] ?? 'random'; ?>
+        <div class="fr-grid-3" style="align-items:start;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="fr_time_mode">Modo de horario</label>
+            <select id="fr_time_mode" name="time_mode" onchange="frToggleTimeFields()">
+              <option value="random" <?= $curTimeMode === 'random' ? 'selected' : '' ?>>Hora aleatoria (Random)</option>
+              <option value="fixed" <?= $curTimeMode === 'fixed' ? 'selected' : '' ?>>Hora fija</option>
+            </select>
+          </div>
+
+          <div id="fr_fixed_fields" class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="fr_fixed_times">Hora(s) fija(s) (HH:MM)</label>
+            <input type="text" id="fr_fixed_times" name="fixed_times"
+                   placeholder="09:00 o 09:00, 15:30, 20:00"
+                   value="<?= htmlspecialchars(implode(', ', $editingRule['fixed_times'] ?? ['09:00'])) ?>">
+            <small class="fr-hint">Separa varias horas con coma si envías más de 1 toot al día.</small>
+          </div>
+
+          <div id="fr_random_fields" class="form-row" style="gap:0.75rem;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="fr_random_start">Desde (hora)</label>
+              <input type="time" id="fr_random_start" name="random_start"
+                     value="<?= htmlspecialchars($editingRule['random_start'] ?? '08:00') ?>">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="fr_random_end">Hasta (hora)</label>
+              <input type="time" id="fr_random_end" name="random_end"
+                     value="<?= htmlspecialchars($editingRule['random_end'] ?? '22:00') ?>">
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="form-group">
-        <label for="fr_custom_prefix">Prefijo o hashtags opcionales</label>
-        <input type="text" id="fr_custom_prefix" name="custom_prefix" class="form-control"
-               placeholder="Ej: 🔁 Del archivo:"
-               value="<?= htmlspecialchars($editingRule['custom_prefix'] ?? '') ?>">
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="fr_avoid_repeat_days">No repetir mismo artículo durante (días)</label>
+          <input type="number" id="fr_avoid_repeat_days" name="avoid_repeat_days" min="0" max="3650"
+                 value="<?= (int)($editingRule['avoid_repeat_days'] ?? 30) ?>">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="fr_custom_prefix">Prefijo o hashtags opcionales</label>
+          <input type="text" id="fr_custom_prefix" name="custom_prefix"
+                 placeholder="Ej: 🔁 Del archivo:"
+                 value="<?= htmlspecialchars($editingRule['custom_prefix'] ?? '') ?>">
+        </div>
       </div>
-    </div>
 
-    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-      <input type="checkbox" name="enabled" value="1" <?= ($editingRule === null || !empty($editingRule['enabled'])) ? 'checked' : '' ?>>
-      <span>Configuración activa (generar y enviar toots automáticamente)</span>
-    </label>
+      <div>
+        <label class="fr-checkbox-label">
+          <input type="checkbox" name="enabled" value="1" <?= ($editingRule === null || !empty($editingRule['enabled'])) ? 'checked' : '' ?>>
+          <span>Configuración activa (generar y enviar toots automáticamente)</span>
+        </label>
+      </div>
 
-    <div>
-      <button type="submit" class="btn btn-primary"><?= $editingRule ? 'Guardar cambios y regenerar cola' : 'Crear configuración y programar toots' ?></button>
-    </div>
-  </form>
+      <div>
+        <button type="submit" class="btn btn-primary"><?= $editingRule ? 'Guardar cambios y regenerar cola' : 'Crear configuración y programar toots' ?></button>
+      </div>
+    </form>
+  </div>
 </div>
 
 <!-- Configuraciones guardadas -->
-<div class="card" style="margin-bottom:1.25rem;">
+<div class="card">
   <div class="card-header">
     <div>
       <div class="card-title">Configuraciones guardadas (<?= count($data['rules']) ?>)</div>
-      <div class="card-subtitle">Edita, pausa, regenera o elimina tus reglas de republicación.</div>
+      <div class="fr-subtitle">Edita, pausa, regenera o elimina tus reglas de republicación.</div>
     </div>
   </div>
-
   <?php if (empty($data['rules'])): ?>
-    <p style="color:var(--muted);margin:0;">No hay configuraciones creadas todavía.</p>
+    <div class="card-body">
+      <p style="color:var(--muted);margin:0;">No hay configuraciones creadas todavía.</p>
+    </div>
   <?php else: ?>
     <div style="overflow-x:auto;">
-      <table class="table" style="width:100%;border-collapse:collapse;font-size:0.88rem;">
+      <table class="table">
         <thead>
           <tr>
-            <th style="text-align:left;padding:8px 10px;">Nombre</th>
-            <th style="text-align:left;padding:8px 10px;">Frecuencia</th>
-            <th style="text-align:left;padding:8px 10px;">Rango de artículos</th>
-            <th style="text-align:left;padding:8px 10px;">Horario</th>
-            <th style="text-align:left;padding:8px 10px;">Elegibles</th>
-            <th style="text-align:left;padding:8px 10px;">Estado</th>
-            <th style="text-align:right;padding:8px 10px;">Acciones</th>
+            <th>Nombre</th>
+            <th>Frecuencia</th>
+            <th>Rango de artículos</th>
+            <th>Horario</th>
+            <th>Elegibles</th>
+            <th>Estado</th>
+            <th style="text-align:right;">Acciones</th>
           </tr>
         </thead>
         <tbody>
@@ -448,37 +527,39 @@ $unitLabels = [
                 ? ('Fija: ' . implode(', ', $r['fixed_times'] ?? ['09:00']))
                 : ('Random: ' . ($r['random_start'] ?? '08:00') . '–' . ($r['random_end'] ?? '22:00'));
           ?>
-            <tr style="border-top:1px solid var(--border);">
-              <td style="padding:10px;"><strong><?= htmlspecialchars($r['name']) ?></strong></td>
-              <td style="padding:10px;"><?= (int)$r['quantity'] ?> <?= htmlspecialchars($periodLabels[$r['period'] ?? 'day'] ?? '') ?></td>
-              <td style="padding:10px;"><?= htmlspecialchars($rangeText) ?></td>
-              <td style="padding:10px;"><?= htmlspecialchars($timeText) ?></td>
-              <td style="padding:10px;"><?= $eligibleCount ?> artículo(s)</td>
-              <td style="padding:10px;">
-                <span style="padding:2px 8px;border-radius:999px;font-size:0.78rem;font-weight:600;background:<?= !empty($r['enabled']) ? 'rgba(16,185,129,0.18)' : 'rgba(148,163,184,0.18)' ?>;color:<?= !empty($r['enabled']) ? '#34d399' : '#94a3b8' ?>;">
+            <tr>
+              <td><strong><?= htmlspecialchars($r['name']) ?></strong></td>
+              <td><?= (int)$r['quantity'] ?> <?= htmlspecialchars($periodLabels[$r['period'] ?? 'day'] ?? '') ?></td>
+              <td><?= htmlspecialchars($rangeText) ?></td>
+              <td><?= htmlspecialchars($timeText) ?></td>
+              <td><?= $eligibleCount ?> artículo(s)</td>
+              <td>
+                <span class="badge <?= !empty($r['enabled']) ? 'badge-green' : 'badge-gray' ?>">
                   <?= !empty($r['enabled']) ? 'Activa' : 'Pausada' ?>
                 </span>
               </td>
-              <td style="padding:10px;text-align:right;white-space:nowrap;">
-                <a href="<?= htmlspecialchars($selfUrl . '&edit=' . urlencode($r['id'])) ?>" class="btn btn-secondary btn-sm">Editar</a>
-                <form method="post" style="display:inline;">
-                  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
-                  <input type="hidden" name="fr_action" value="toggle_rule">
-                  <input type="hidden" name="rule_id" value="<?= htmlspecialchars($r['id']) ?>">
-                  <button type="submit" class="btn btn-secondary btn-sm"><?= !empty($r['enabled']) ? 'Pausar' : 'Activar' ?></button>
-                </form>
-                <form method="post" style="display:inline;">
-                  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
-                  <input type="hidden" name="fr_action" value="regen_rule">
-                  <input type="hidden" name="rule_id" value="<?= htmlspecialchars($r['id']) ?>">
-                  <button type="submit" class="btn btn-secondary btn-sm" title="Regenerar cola">↻ Cola</button>
-                </form>
-                <form method="post" style="display:inline;" onsubmit="return confirm('¿Eliminar esta configuración y sus toots pendientes?');">
-                  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
-                  <input type="hidden" name="fr_action" value="delete_rule">
-                  <input type="hidden" name="rule_id" value="<?= htmlspecialchars($r['id']) ?>">
-                  <button type="submit" class="btn btn-danger btn-sm">Borrar</button>
-                </form>
+              <td>
+                <div class="fr-actions">
+                  <a href="<?= htmlspecialchars($selfUrl . '&edit=' . urlencode($r['id'])) ?>" class="btn btn-secondary btn-sm">Editar</a>
+                  <form method="post" style="display:inline;">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
+                    <input type="hidden" name="fr_action" value="toggle_rule">
+                    <input type="hidden" name="rule_id" value="<?= htmlspecialchars($r['id']) ?>">
+                    <button type="submit" class="btn btn-secondary btn-sm"><?= !empty($r['enabled']) ? 'Pausar' : 'Activar' ?></button>
+                  </form>
+                  <form method="post" style="display:inline;">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
+                    <input type="hidden" name="fr_action" value="regen_rule">
+                    <input type="hidden" name="rule_id" value="<?= htmlspecialchars($r['id']) ?>">
+                    <button type="submit" class="btn btn-secondary btn-sm" title="Regenerar cola">↻ Cola</button>
+                  </form>
+                  <form method="post" style="display:inline;" onsubmit="return confirm('¿Eliminar esta configuración y sus toots pendientes?');">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
+                    <input type="hidden" name="fr_action" value="delete_rule">
+                    <input type="hidden" name="rule_id" value="<?= htmlspecialchars($r['id']) ?>">
+                    <button type="submit" class="btn btn-danger btn-sm">Borrar</button>
+                  </form>
+                </div>
               </td>
             </tr>
           <?php endforeach; ?>
@@ -489,25 +570,26 @@ $unitLabels = [
 </div>
 
 <!-- Cola de toots programados -->
-<div class="card" style="margin-bottom:1.25rem;">
+<div class="card">
   <div class="card-header">
     <div>
       <div class="card-title">Toots programados (<?= count($pendingQueue) ?>)</div>
-      <div class="card-subtitle">Edita la fecha/hora o el artículo de un toot programado, envíalo ahora o bórralo.</div>
+      <div class="fr-subtitle">Edita la fecha/hora o el artículo de un toot programado, envíalo ahora o bórralo.</div>
     </div>
   </div>
-
   <?php if (empty($pendingQueue)): ?>
-    <p style="color:var(--muted);margin:0;">No hay toots pendientes en la cola.</p>
+    <div class="card-body">
+      <p style="color:var(--muted);margin:0;">No hay toots pendientes en la cola.</p>
+    </div>
   <?php else: ?>
     <div style="overflow-x:auto;">
-      <table class="table" style="width:100%;border-collapse:collapse;font-size:0.88rem;">
+      <table class="table">
         <thead>
           <tr>
-            <th style="text-align:left;padding:8px 10px;">Programado para</th>
-            <th style="text-align:left;padding:8px 10px;">Artículo</th>
-            <th style="text-align:left;padding:8px 10px;">Configuración</th>
-            <th style="text-align:right;padding:8px 10px;">Acciones</th>
+            <th>Programado para</th>
+            <th>Artículo</th>
+            <th>Configuración</th>
+            <th style="text-align:right;">Acciones</th>
           </tr>
         </thead>
         <tbody>
@@ -515,31 +597,33 @@ $unitLabels = [
             $ruleName = $rulesById[$q['rule_id'] ?? '']['name'] ?? 'Manual / Eliminada';
             $dtVal = date('Y-m-d\TH:i', strtotime((string)$q['scheduled_at']));
           ?>
-            <tr style="border-top:1px solid var(--border);">
-              <td style="padding:10px;white-space:nowrap;"><?= htmlspecialchars($q['scheduled_at']) ?></td>
-              <td style="padding:10px;">
-                <a href="<?= htmlspecialchars($baseUrl . '/article/' . rawurlencode($q['slug'])) ?>" target="_blank" style="color:var(--accent);text-decoration:none;">
+            <tr>
+              <td style="white-space:nowrap;"><?= htmlspecialchars($q['scheduled_at']) ?></td>
+              <td>
+                <a href="<?= htmlspecialchars($baseUrl . '/article/' . rawurlencode($q['slug'])) ?>" target="_blank">
                   <?= htmlspecialchars($q['title'] ?: $q['slug']) ?>
                 </a>
               </td>
-              <td style="padding:10px;color:var(--muted);"><?= htmlspecialchars($ruleName) ?></td>
-              <td style="padding:10px;text-align:right;white-space:nowrap;">
-                <button type="button" class="btn btn-secondary btn-sm"
-                        onclick='frOpenEditToot(<?= json_encode($q["id"]) ?>, <?= json_encode($dtVal) ?>, <?= json_encode($q["slug"]) ?>)'>
-                  Editar
-                </button>
-                <form method="post" style="display:inline;">
-                  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
-                  <input type="hidden" name="fr_action" value="send_now_toot">
-                  <input type="hidden" name="toot_id" value="<?= htmlspecialchars($q['id']) ?>">
-                  <button type="submit" class="btn btn-primary btn-sm">Enviar ahora</button>
-                </form>
-                <form method="post" style="display:inline;" onsubmit="return confirm('¿Borrar este toot programado?');">
-                  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
-                  <input type="hidden" name="fr_action" value="delete_toot">
-                  <input type="hidden" name="toot_id" value="<?= htmlspecialchars($q['id']) ?>">
-                  <button type="submit" class="btn btn-danger btn-sm">Borrar</button>
-                </form>
+              <td style="color:var(--muted);"><?= htmlspecialchars($ruleName) ?></td>
+              <td>
+                <div class="fr-actions">
+                  <button type="button" class="btn btn-secondary btn-sm"
+                          onclick='frOpenEditToot(<?= json_encode($q["id"]) ?>, <?= json_encode($dtVal) ?>, <?= json_encode($q["slug"]) ?>)'>
+                    Editar
+                  </button>
+                  <form method="post" style="display:inline;">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
+                    <input type="hidden" name="fr_action" value="send_now_toot">
+                    <input type="hidden" name="toot_id" value="<?= htmlspecialchars($q['id']) ?>">
+                    <button type="submit" class="btn btn-primary btn-sm">Enviar ahora</button>
+                  </form>
+                  <form method="post" style="display:inline;" onsubmit="return confirm('¿Borrar este toot programado?');">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
+                    <input type="hidden" name="fr_action" value="delete_toot">
+                    <input type="hidden" name="toot_id" value="<?= htmlspecialchars($q['id']) ?>">
+                    <button type="submit" class="btn btn-danger btn-sm">Borrar</button>
+                  </form>
+                </div>
               </td>
             </tr>
           <?php endforeach; ?>
@@ -552,10 +636,10 @@ $unitLabels = [
 <!-- Historial -->
 <?php if (!empty($historyQueue)): ?>
 <div class="card">
-  <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;">
+  <div class="card-header">
     <div>
       <div class="card-title">Historial de envíos (<?= count($historyQueue) ?>)</div>
-      <div class="card-subtitle">Últimos toots enviados o fallidos.</div>
+      <div class="fr-subtitle">Últimos toots enviados o fallidos.</div>
     </div>
     <form method="post" style="margin:0;" onsubmit="return confirm('¿Limpiar todo el historial?');">
       <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
@@ -564,45 +648,48 @@ $unitLabels = [
     </form>
   </div>
   <div style="overflow-x:auto;">
-    <table class="table" style="width:100%;border-collapse:collapse;font-size:0.86rem;">
+    <table class="table">
       <thead>
         <tr>
-          <th style="text-align:left;padding:8px 10px;">Fecha de envío</th>
-          <th style="text-align:left;padding:8px 10px;">Artículo</th>
-          <th style="text-align:left;padding:8px 10px;">Estado</th>
-          <th style="text-align:right;padding:8px 10px;">Acciones</th>
+          <th>Fecha de envío</th>
+          <th>Artículo</th>
+          <th>Estado</th>
+          <th style="text-align:right;">Acciones</th>
         </tr>
       </thead>
       <tbody>
         <?php foreach (array_slice($historyQueue, 0, 50) as $h): ?>
-          <tr style="border-top:1px solid var(--border);">
-            <td style="padding:8px 10px;white-space:nowrap;"><?= htmlspecialchars($h['sent_at'] ?: $h['scheduled_at']) ?></td>
-            <td style="padding:8px 10px;"><?= htmlspecialchars($h['title'] ?: $h['slug']) ?></td>
-            <td style="padding:8px 10px;">
+          <tr>
+            <td style="white-space:nowrap;"><?= htmlspecialchars($h['sent_at'] ?: $h['scheduled_at']) ?></td>
+            <td><?= htmlspecialchars($h['title'] ?: $h['slug']) ?></td>
+            <td>
               <?php if (($h['status'] ?? '') === 'sent'): ?>
-                <span style="color:#34d399;font-weight:600;">Enviado</span>
+                <span class="badge badge-green">Enviado</span>
                 <?php if (!empty($h['toot_url'])): ?>
-                  — <a href="<?= htmlspecialchars($h['toot_url']) ?>" target="_blank" style="color:var(--accent);">Ver toot</a>
+                  <a href="<?= htmlspecialchars($h['toot_url']) ?>" target="_blank" style="margin-left:0.4rem;color:var(--accent);">Ver toot</a>
                 <?php endif; ?>
               <?php else: ?>
-                <span style="color:#f87171;font-weight:600;">Fallido:</span> <?= htmlspecialchars($h['error'] ?? '') ?>
+                <span class="badge badge-red">Fallido</span>
+                <span style="color:var(--muted);font-size:0.84rem;margin-left:0.35rem;"><?= htmlspecialchars($h['error'] ?? '') ?></span>
               <?php endif; ?>
             </td>
-            <td style="padding:8px 10px;text-align:right;white-space:nowrap;">
-              <?php if (($h['status'] ?? '') === 'failed'): ?>
+            <td>
+              <div class="fr-actions">
+                <?php if (($h['status'] ?? '') === 'failed'): ?>
+                  <form method="post" style="display:inline;">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
+                    <input type="hidden" name="fr_action" value="send_now_toot">
+                    <input type="hidden" name="toot_id" value="<?= htmlspecialchars($h['id']) ?>">
+                    <button type="submit" class="btn btn-secondary btn-sm">Reintentar</button>
+                  </form>
+                <?php endif; ?>
                 <form method="post" style="display:inline;">
                   <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
-                  <input type="hidden" name="fr_action" value="send_now_toot">
+                  <input type="hidden" name="fr_action" value="delete_toot">
                   <input type="hidden" name="toot_id" value="<?= htmlspecialchars($h['id']) ?>">
-                  <button type="submit" class="btn btn-secondary btn-sm">Reintentar</button>
+                  <button type="submit" class="btn btn-danger btn-sm">Borrar</button>
                 </form>
-              <?php endif; ?>
-              <form method="post" style="display:inline;">
-                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
-                <input type="hidden" name="fr_action" value="delete_toot">
-                <input type="hidden" name="toot_id" value="<?= htmlspecialchars($h['id']) ?>">
-                <button type="submit" class="btn btn-danger btn-sm">Borrar</button>
-              </form>
+              </div>
             </td>
           </tr>
         <?php endforeach; ?>
@@ -611,51 +698,54 @@ $unitLabels = [
   </div>
 </div>
 <?php endif; ?>
+</div>
 
 <!-- Modal: Editar toot programado -->
 <div id="fr-edit-toot-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:3000;align-items:center;justify-content:center;padding:1rem;"
      onclick="if(event.target === this) frCloseEditToot()">
-  <div class="card" style="max-width:480px;width:100%;margin:0;padding:1.4rem;box-shadow:0 8px 32px rgba(0,0,0,0.5);">
-    <div class="card-header" style="margin-bottom:1rem;">
+  <div class="card fr-wrap" style="max-width:480px;width:100%;margin:0;box-shadow:0 8px 32px rgba(0,0,0,0.5);">
+    <div class="card-header">
       <div class="card-title">Editar toot programado</div>
     </div>
-    <form method="post" style="display:flex;flex-direction:column;gap:1rem;">
-      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
-      <input type="hidden" name="fr_action" value="edit_toot">
-      <input type="hidden" name="toot_id" id="fr_edit_toot_id" value="">
+    <div class="card-body">
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
+        <input type="hidden" name="fr_action" value="edit_toot">
+        <input type="hidden" name="toot_id" id="fr_edit_toot_id" value="">
 
-      <div class="form-group">
-        <label for="fr_edit_toot_dt">Fecha y hora programada</label>
-        <input type="datetime-local" id="fr_edit_toot_dt" name="scheduled_at" class="form-control" required>
-      </div>
+        <div class="form-group">
+          <label class="form-label" for="fr_edit_toot_dt">Fecha y hora programada</label>
+          <input type="datetime-local" id="fr_edit_toot_dt" name="scheduled_at" required>
+        </div>
 
-      <div class="form-group">
-        <label for="fr_edit_toot_slug">Artículo</label>
-        <select id="fr_edit_toot_slug" name="slug" class="form-control">
-          <?php foreach ($publishedArticles as $art): ?>
-            <option value="<?= htmlspecialchars($art['slug']) ?>"><?= htmlspecialchars(($art['title'] ?? $art['slug']) . ' (' . substr((string)($art['created_at'] ?? ''), 0, 10) . ')') ?></option>
-          <?php endforeach; ?>
-        </select>
-      </div>
+        <div class="form-group">
+          <label class="form-label" for="fr_edit_toot_slug">Artículo</label>
+          <select id="fr_edit_toot_slug" name="slug">
+            <?php foreach ($publishedArticles as $art): ?>
+              <option value="<?= htmlspecialchars($art['slug']) ?>"><?= htmlspecialchars(($art['title'] ?? $art['slug']) . ' (' . substr((string)($art['created_at'] ?? ''), 0, 10) . ')') ?></option>
+            <?php endforeach; ?>
+          </select>
+        </div>
 
-      <div style="display:flex;justify-content:flex-end;gap:8px;">
-        <button type="button" class="btn btn-secondary" onclick="frCloseEditToot()">Cancelar</button>
-        <button type="submit" class="btn btn-primary">Guardar cambios</button>
-      </div>
-    </form>
+        <div style="display:flex;justify-content:flex-end;gap:0.5rem;">
+          <button type="button" class="btn btn-secondary" onclick="frCloseEditToot()">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar cambios</button>
+        </div>
+      </form>
+    </div>
   </div>
 </div>
 
 <script>
 function frToggleRangeFields() {
   var mode = document.getElementById('fr_date_range_mode').value;
-  document.getElementById('fr_rel_fields').style.display = (mode === 'last' || mode === 'older_than') ? 'flex' : 'none';
-  document.getElementById('fr_abs_fields').style.display = (mode === 'between') ? 'flex' : 'none';
+  document.getElementById('fr_rel_fields').style.display = (mode === 'last' || mode === 'older_than') ? 'grid' : 'none';
+  document.getElementById('fr_abs_fields').style.display = (mode === 'between') ? 'grid' : 'none';
 }
 function frToggleTimeFields() {
   var mode = document.getElementById('fr_time_mode').value;
   document.getElementById('fr_fixed_fields').style.display = (mode === 'fixed') ? 'block' : 'none';
-  document.getElementById('fr_random_fields').style.display = (mode === 'random') ? 'flex' : 'none';
+  document.getElementById('fr_random_fields').style.display = (mode === 'random') ? 'grid' : 'none';
 }
 function frOpenEditToot(id, dt, slug) {
   document.getElementById('fr_edit_toot_id').value = id;
