@@ -1,0 +1,8 @@
+{
+  "id": "fediverse-repost",
+  "name": "Fediverso (Republicar Artículos)",
+  "description": "Programa y envía automáticamente al Fediverso toots con artículos ya publicados previamente según frecuencia, rango de fechas y horario fijo o aleatorio.",
+  "version": "1.0.0",
+  "author": "KutBlog",
+  "has_settings": true
+}
