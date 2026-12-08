@@ -97,8 +97,8 @@ function render_theme(string $template, array $vars = []): void {
     $footer_file = theme_file('footer.php');
     if (file_exists($footer_file)) include $footer_file;
 
-    // Cookie-free native analytics tracking
-    if (file_exists(ROOT_PATH . '/core/analytics.php')) {
+    // Cookie-free native analytics tracking (never track 404 / non-existent routes)
+    if ($template !== '404' && http_response_code() !== 404 && file_exists(ROOT_PATH . '/core/analytics.php')) {
         require_once ROOT_PATH . '/core/analytics.php';
         analytics_render_tracker();
     }

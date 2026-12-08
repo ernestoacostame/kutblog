@@ -129,6 +129,7 @@ function analytics_clean_path(string $path): ?string {
     }
 
     if (str_starts_with($path, '/admin') || str_starts_with($path, '/api')) return null;
+    if (preg_match('/\.(?:php|env|umu|bak|sql|git|asp|aspx|jsp|cgi|ini|log|sh|py|pl)$/i', $path)) return null;
     return substr($path, 0, 255);
 }
 
