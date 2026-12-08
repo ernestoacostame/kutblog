@@ -249,7 +249,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   if (!posts.length || !timelineNodes.length) return;
 
-  let activeSlug = null;
+  let activeSlug = posts[0].getAttribute('data-post-slug') || null;
   let isUserClicking = false;
   let clickTimeout = null;
 
@@ -338,6 +338,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
   const observer = new IntersectionObserver((entries) => {
     if (isUserClicking) return;
+    if (window.scrollY < 80 && posts[0]) {
+      setActivePost(posts[0], false);
+      return;
+    }
 
     const visibleEntries = entries.filter(e => e.isIntersecting);
     if (visibleEntries.length > 0) {
