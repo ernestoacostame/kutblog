@@ -224,7 +224,7 @@ $unitLabels = [
       <div class="card-subtitle">Programa toots automáticos con artículos ya publicados previamente.</div>
     </div>
     <form method="post" style="margin:0;">
-      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
+      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
       <input type="hidden" name="fr_action" value="run_queue_now">
       <button type="submit" class="btn btn-secondary btn-sm">▶ Ejecutar cola ahora</button>
     </form>
@@ -260,7 +260,7 @@ $unitLabels = [
   </div>
 
   <form method="post" style="display:flex;flex-direction:column;gap:1rem;">
-    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
     <input type="hidden" name="fr_action" value="save_rule">
     <input type="hidden" name="rule_id" value="<?= htmlspecialchars($editingRule['id'] ?? '') ?>">
 
@@ -462,19 +462,19 @@ $unitLabels = [
               <td style="padding:10px;text-align:right;white-space:nowrap;">
                 <a href="<?= htmlspecialchars($selfUrl . '&edit=' . urlencode($r['id'])) ?>" class="btn btn-secondary btn-sm">Editar</a>
                 <form method="post" style="display:inline;">
-                  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
+                  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
                   <input type="hidden" name="fr_action" value="toggle_rule">
                   <input type="hidden" name="rule_id" value="<?= htmlspecialchars($r['id']) ?>">
                   <button type="submit" class="btn btn-secondary btn-sm"><?= !empty($r['enabled']) ? 'Pausar' : 'Activar' ?></button>
                 </form>
                 <form method="post" style="display:inline;">
-                  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
+                  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
                   <input type="hidden" name="fr_action" value="regen_rule">
                   <input type="hidden" name="rule_id" value="<?= htmlspecialchars($r['id']) ?>">
                   <button type="submit" class="btn btn-secondary btn-sm" title="Regenerar cola">↻ Cola</button>
                 </form>
                 <form method="post" style="display:inline;" onsubmit="return confirm('¿Eliminar esta configuración y sus toots pendientes?');">
-                  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
+                  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
                   <input type="hidden" name="fr_action" value="delete_rule">
                   <input type="hidden" name="rule_id" value="<?= htmlspecialchars($r['id']) ?>">
                   <button type="submit" class="btn btn-danger btn-sm">Borrar</button>
@@ -529,13 +529,13 @@ $unitLabels = [
                   Editar
                 </button>
                 <form method="post" style="display:inline;">
-                  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
+                  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
                   <input type="hidden" name="fr_action" value="send_now_toot">
                   <input type="hidden" name="toot_id" value="<?= htmlspecialchars($q['id']) ?>">
                   <button type="submit" class="btn btn-primary btn-sm">Enviar ahora</button>
                 </form>
                 <form method="post" style="display:inline;" onsubmit="return confirm('¿Borrar este toot programado?');">
-                  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
+                  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
                   <input type="hidden" name="fr_action" value="delete_toot">
                   <input type="hidden" name="toot_id" value="<?= htmlspecialchars($q['id']) ?>">
                   <button type="submit" class="btn btn-danger btn-sm">Borrar</button>
@@ -558,7 +558,7 @@ $unitLabels = [
       <div class="card-subtitle">Últimos toots enviados o fallidos.</div>
     </div>
     <form method="post" style="margin:0;" onsubmit="return confirm('¿Limpiar todo el historial?');">
-      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
+      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
       <input type="hidden" name="fr_action" value="clear_history">
       <button type="submit" class="btn btn-secondary btn-sm">Limpiar historial</button>
     </form>
@@ -591,14 +591,14 @@ $unitLabels = [
             <td style="padding:8px 10px;text-align:right;white-space:nowrap;">
               <?php if (($h['status'] ?? '') === 'failed'): ?>
                 <form method="post" style="display:inline;">
-                  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
+                  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
                   <input type="hidden" name="fr_action" value="send_now_toot">
                   <input type="hidden" name="toot_id" value="<?= htmlspecialchars($h['id']) ?>">
                   <button type="submit" class="btn btn-secondary btn-sm">Reintentar</button>
                 </form>
               <?php endif; ?>
               <form method="post" style="display:inline;">
-                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
                 <input type="hidden" name="fr_action" value="delete_toot">
                 <input type="hidden" name="toot_id" value="<?= htmlspecialchars($h['id']) ?>">
                 <button type="submit" class="btn btn-danger btn-sm">Borrar</button>
@@ -620,7 +620,7 @@ $unitLabels = [
       <div class="card-title">Editar toot programado</div>
     </div>
     <form method="post" style="display:flex;flex-direction:column;gap:1rem;">
-      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
+      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf()) ?>">
       <input type="hidden" name="fr_action" value="edit_toot">
       <input type="hidden" name="toot_id" id="fr_edit_toot_id" value="">
 
