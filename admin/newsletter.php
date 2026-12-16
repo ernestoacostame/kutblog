@@ -13,7 +13,7 @@ if (!cms_plugin_is_active('newsletter')) {
 }
 
 $csrf = generate_csrf();
-$tab = in_array($_GET['tab'] ?? '', ['subscribers', 'send', 'smtp']) ? $_GET['tab'] : 'subscribers';
+$tab = in_array($_GET['tab'] ?? '', ['subscribers', 'send', 'smtp', 'security']) ? $_GET['tab'] : 'subscribers';
 $msg = '';
 $error = '';
 
@@ -40,6 +40,57 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && verify_csrf($_POST['csrf'] ?? '')) 
             $msg = "Suscriptor eliminado: {$email}";
         } else {
             $error = "No se pudo eliminar el suscriptor.";
+        }
+    }
+
+    // 2b. Bulk delete selected subscribers
+    elseif ($action === 'bulk_delete_subscribers') {
+        $emails = is_array($_POST['emails'] ?? null) ? $_POST['emails'] : [];
+        $deleted = newsletter_delete_subscribers($emails);
+        if ($deleted > 0) {
+            $msg = "Se eliminaron {$deleted} suscriptores seleccionados.";
+        } else {
+            $error = "No se seleccionó ningún suscriptor válido para eliminar.";
+        }
+    }
+
+    // 2c. Purge pending subscribers
+    elseif ($action === 'purge_pending') {
+        $days = max(0, (int)($_POST['older_than_days'] ?? 0));
+        $deleted = newsletter_purge_pending($days);
+        if ($deleted > 0) {
+            $msg = $days > 0
+                ? "Se eliminaron {$deleted} suscriptores pendientes con más de {$days} días."
+                : "Se eliminaron {$deleted} suscriptores pendientes.";
+        } else {
+            $msg = "No había suscriptores pendientes para eliminar.";
+        }
+    }
+
+    // 2d. Save Anti-Spam settings
+    elseif ($action === 'save_security') {
+        $rawDomains = (string)($_POST['blocked_domains'] ?? '');
+        $domains = array_values(array_unique(array_filter(array_map(
+            static fn($d) => strtolower(trim($d)),
+            preg_split('/[\r\n,;]+/', $rawDomains) ?: []
+        ))));
+        $sec = [
+            'pow_difficulty'       => max(0, min(5, (int)($_POST['pow_difficulty'] ?? 4))),
+            'min_submit_seconds'   => max(1, min(30, (int)($_POST['min_submit_seconds'] ?? 3))),
+            'ip_max_attempts'      => max(1, min(50, (int)($_POST['ip_max_attempts'] ?? 3))),
+            'ip_window_seconds'    => 600,
+            'global_max_per_10min' => max(1, min(500, (int)($_POST['global_max_per_10min'] ?? 15))),
+            'global_max_per_hour'  => max(1, min(2000, (int)($_POST['global_max_per_hour'] ?? 40))),
+            'block_disposable'     => !empty($_POST['block_disposable']),
+            'blocked_domains'      => $domains,
+            'turnstile_enabled'    => !empty($_POST['turnstile_enabled']),
+            'turnstile_site_key'   => trim((string)($_POST['turnstile_site_key'] ?? '')),
+            'turnstile_secret_key' => trim((string)($_POST['turnstile_secret_key'] ?? '')),
+        ];
+        if (newsletter_save_security_config($sec)) {
+            $msg = "Configuración Anti-Spam guardada correctamente.";
+        } else {
+            $error = "No se pudo guardar la configuración Anti-Spam.";
         }
     }
 
@@ -154,6 +205,7 @@ if (($_GET['action'] ?? '') === 'export_csv' && verify_csrf($_GET['csrf'] ?? '')
 
 $subs = newsletter_get_subscribers();
 $smtpCfg = newsletter_config();
+$secCfg = newsletter_security_config();
 
 // Subscriber stats
 $totalSubs = count($subs);
@@ -194,6 +246,9 @@ admin_header('Newsletter', 'newsletter');
       </a>
       <a href="?tab=smtp" class="btn <?= $tab === 'smtp' ? 'btn-primary' : 'btn-secondary' ?> btn-sm">
         Configuración SMTP <?= !empty($smtpCfg['enabled']) ? '✓' : '' ?>
+      </a>
+      <a href="?tab=security" class="btn <?= $tab === 'security' ? 'btn-primary' : 'btn-secondary' ?> btn-sm">
+        Anti-Spam <?= !empty($secCfg['turnstile_enabled']) ? '🛡️' : '' ?>
       </a>
     </div>
 
@@ -247,11 +302,46 @@ admin_header('Newsletter', 'newsletter');
         </form>
       </div>
 
-      <!-- Subscribers table -->
+      <!-- Subscribers table with filter & bulk actions -->
       <div class="card">
-        <div class="card-header">
-          <h3 class="card-title">Lista de Suscriptores</h3>
-          <span style="font-size:0.8rem; color:var(--muted);"><?= $totalSubs ?> contactos</span>
+        <div class="card-header" style="flex-wrap:wrap; gap:0.75rem;">
+          <div style="display:flex; align-items:center; gap:0.75rem;">
+            <h3 class="card-title" style="margin:0;">Lista de Suscriptores</h3>
+            <span style="font-size:0.8rem; color:var(--muted);" id="sub-visible-count"><?= $totalSubs ?> contactos</span>
+          </div>
+          <?php if (!empty($subs)): ?>
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.5rem;">
+            <input type="search" id="sub-search" placeholder="Filtrar email, nombre o dominio..."
+                   style="background:var(--bg3); border:1px solid var(--border); border-radius:6px; padding:0.35rem 0.65rem; color:var(--text); font-size:0.8rem; min-width:210px;">
+            <select id="sub-status-filter" style="background:var(--bg3); border:1px solid var(--border); border-radius:6px; padding:0.35rem 0.6rem; color:var(--text); font-size:0.8rem;">
+              <option value="">Todos los estados</option>
+              <option value="confirmed">Confirmados</option>
+              <option value="pending">Pendientes</option>
+              <option value="unsubscribed">Cancelados</option>
+            </select>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-select-pending" style="font-size:0.75rem;">
+              Marcar pendientes
+            </button>
+            <form method="POST" id="bulk-delete-form" style="display:inline;" onsubmit="return confirmBulkDelete();">
+              <input type="hidden" name="csrf" value="<?= $csrf ?>">
+              <input type="hidden" name="action" value="bulk_delete_subscribers">
+              <div id="bulk-delete-inputs"></div>
+              <button type="submit" class="btn btn-danger btn-sm" id="btn-bulk-delete" disabled style="font-size:0.75rem; opacity:0.5;">
+                Eliminar seleccionados (0)
+              </button>
+            </form>
+            <?php if ($pendingSubs > 0): ?>
+            <form method="POST" style="display:inline;" onsubmit="return confirm('¿Eliminar TODOS los <?= $pendingSubs ?> suscriptores en estado Pendiente? Esta acción no se puede deshacer.');">
+              <input type="hidden" name="csrf" value="<?= $csrf ?>">
+              <input type="hidden" name="action" value="purge_pending">
+              <input type="hidden" name="older_than_days" value="0">
+              <button type="submit" class="btn btn-danger btn-sm" style="font-size:0.75rem; background:rgba(239,68,68,0.18); border:1px solid rgba(239,68,68,0.45); color:#fca5a5;">
+                Limpiar pendientes (<?= $pendingSubs ?>)
+              </button>
+            </form>
+            <?php endif; ?>
+          </div>
+          <?php endif; ?>
         </div>
         <?php if (empty($subs)): ?>
           <div style="padding:3.5rem 1rem; text-align:center; color:var(--muted);">
@@ -260,9 +350,12 @@ admin_header('Newsletter', 'newsletter');
             <p style="font-size:0.85rem; margin-top:0.25rem;">Cuando los lectores se suscriban a través del formulario o los importes desde un CSV, aparecerán aquí.</p>
           </div>
         <?php else: ?>
-          <table class="table">
+          <table class="table" id="subscribers-table">
             <thead>
               <tr>
+                <th style="width:34px; text-align:center;">
+                  <input type="checkbox" id="sub-select-all" title="Seleccionar todos los visibles">
+                </th>
                 <th>Suscriptor</th>
                 <th>Estado</th>
                 <th>Fecha de Registro</th>
@@ -270,20 +363,27 @@ admin_header('Newsletter', 'newsletter');
               </tr>
             </thead>
             <tbody>
-              <?php foreach ($subs as $item): ?>
-              <tr>
+              <?php foreach ($subs as $item):
+                $st = $item['status'] ?? 'pending';
+                $em = (string)($item['email'] ?? '');
+                $nm = (string)($item['name'] ?? '');
+              ?>
+              <tr class="sub-row" data-email="<?= htmlspecialchars(strtolower($em)) ?>" data-name="<?= htmlspecialchars(strtolower($nm)) ?>" data-status="<?= htmlspecialchars($st) ?>">
+                <td style="text-align:center;">
+                  <input type="checkbox" class="sub-cb" value="<?= htmlspecialchars($em) ?>">
+                </td>
                 <td>
-                  <?php if (!empty($item['name'])): ?>
-                    <div style="font-weight:600; color:var(--text);"><?= htmlspecialchars($item['name']) ?></div>
-                    <div style="font-size:0.8rem; color:var(--muted);"><?= htmlspecialchars($item['email']) ?></div>
+                  <?php if ($nm !== ''): ?>
+                    <div style="font-weight:600; color:var(--text);"><?= htmlspecialchars($nm) ?></div>
+                    <div style="font-size:0.8rem; color:var(--muted);"><?= htmlspecialchars($em) ?></div>
                   <?php else: ?>
-                    <span style="font-weight:600; color:var(--text);"><?= htmlspecialchars($item['email']) ?></span>
+                    <span style="font-weight:600; color:var(--text);"><?= htmlspecialchars($em) ?></span>
                   <?php endif; ?>
                 </td>
                 <td>
-                  <?php if (($item['status'] ?? '') === 'confirmed'): ?>
+                  <?php if ($st === 'confirmed'): ?>
                     <span class="badge" style="background:rgba(16,185,129,0.12); color:#10b981; border:1px solid rgba(16,185,129,0.25);">✓ Confirmado</span>
-                  <?php elseif (($item['status'] ?? '') === 'pending'): ?>
+                  <?php elseif ($st === 'pending'): ?>
                     <span class="badge" style="background:rgba(245,158,11,0.12); color:#f59e0b; border:1px solid rgba(245,158,11,0.25);">⏳ Pendiente</span>
                   <?php else: ?>
                     <span class="badge" style="background:rgba(113,113,122,0.15); color:var(--muted);">Cancelado</span>
@@ -296,7 +396,7 @@ admin_header('Newsletter', 'newsletter');
                   <form method="POST" style="display:inline;" onsubmit="return confirm('¿Eliminar este suscriptor?');">
                     <input type="hidden" name="csrf" value="<?= $csrf ?>">
                     <input type="hidden" name="action" value="delete_subscriber">
-                    <input type="hidden" name="email" value="<?= htmlspecialchars($item['email']) ?>">
+                    <input type="hidden" name="email" value="<?= htmlspecialchars($em) ?>">
                     <button type="submit" class="btn btn-danger btn-sm" style="padding:3px 8px; font-size:0.75rem;">Eliminar</button>
                   </form>
                 </td>
@@ -304,6 +404,108 @@ admin_header('Newsletter', 'newsletter');
               <?php endforeach; ?>
             </tbody>
           </table>
+          <script>
+          (function() {
+            var searchEl = document.getElementById('sub-search');
+            var statusEl = document.getElementById('sub-status-filter');
+            var selectAll = document.getElementById('sub-select-all');
+            var btnPending = document.getElementById('btn-select-pending');
+            var btnBulk = document.getElementById('btn-bulk-delete');
+            var inputsBox = document.getElementById('bulk-delete-inputs');
+            var countLabel = document.getElementById('sub-visible-count');
+            var rows = Array.prototype.slice.call(document.querySelectorAll('#subscribers-table tbody tr.sub-row'));
+
+            function updateBulkState() {
+              var checked = rows.filter(function(r) {
+                var cb = r.querySelector('.sub-cb');
+                return cb && cb.checked;
+              });
+              btnBulk.disabled = checked.length === 0;
+              btnBulk.style.opacity = checked.length === 0 ? '0.5' : '1';
+              btnBulk.textContent = 'Eliminar seleccionados (' + checked.length + ')';
+
+              var visibleRows = rows.filter(function(r) { return r.style.display !== 'none'; });
+              var allVisChecked = visibleRows.length > 0 && visibleRows.every(function(r) {
+                var cb = r.querySelector('.sub-cb');
+                return cb && cb.checked;
+              });
+              selectAll.checked = allVisChecked;
+            }
+
+            function applyFilters() {
+              var q = (searchEl.value || '').trim().toLowerCase();
+              var st = statusEl.value || '';
+              var visible = 0;
+              rows.forEach(function(r) {
+                var em = r.getAttribute('data-email') || '';
+                var nm = r.getAttribute('data-name') || '';
+                var rst = r.getAttribute('data-status') || '';
+                var matchQ = !q || em.indexOf(q) !== -1 || nm.indexOf(q) !== -1;
+                var matchSt = !st || rst === st;
+                var show = matchQ && matchSt;
+                r.style.display = show ? '' : 'none';
+                if (!show) {
+                  var cb = r.querySelector('.sub-cb');
+                  if (cb) cb.checked = false;
+                } else {
+                  visible++;
+                }
+              });
+              countLabel.textContent = visible + ' contactos';
+              updateBulkState();
+            }
+
+            if (searchEl) searchEl.addEventListener('input', applyFilters);
+            if (statusEl) statusEl.addEventListener('change', applyFilters);
+            if (selectAll) {
+              selectAll.addEventListener('change', function() {
+                rows.forEach(function(r) {
+                  if (r.style.display === 'none') return;
+                  var cb = r.querySelector('.sub-cb');
+                  if (cb) cb.checked = selectAll.checked;
+                });
+                updateBulkState();
+              });
+            }
+            if (btnPending) {
+              btnPending.addEventListener('click', function() {
+                rows.forEach(function(r) {
+                  if (r.style.display === 'none') return;
+                  if (r.getAttribute('data-status') === 'pending') {
+                    var cb = r.querySelector('.sub-cb');
+                    if (cb) cb.checked = true;
+                  }
+                });
+                updateBulkState();
+              });
+            }
+            rows.forEach(function(r) {
+              var cb = r.querySelector('.sub-cb');
+              if (cb) cb.addEventListener('change', updateBulkState);
+            });
+
+            window.confirmBulkDelete = function() {
+              inputsBox.innerHTML = '';
+              var selected = [];
+              rows.forEach(function(r) {
+                var cb = r.querySelector('.sub-cb');
+                if (cb && cb.checked) selected.push(cb.value);
+              });
+              if (selected.length === 0) return false;
+              if (!confirm('¿Eliminar ' + selected.length + ' suscriptores seleccionados? Esta acción no se puede deshacer.')) {
+                return false;
+              }
+              selected.forEach(function(email) {
+                var inp = document.createElement('input');
+                inp.type = 'hidden';
+                inp.name = 'emails[]';
+                inp.value = email;
+                inputsBox.appendChild(inp);
+              });
+              return true;
+            };
+          })();
+          </script>
         <?php endif; ?>
       </div>
 
@@ -474,6 +676,87 @@ admin_header('Newsletter', 'newsletter');
             <input type="email" name="test_email" placeholder="tu-correo@ejemplo.com" required
                    style="flex:1; background:var(--bg3); border:1px solid var(--border); border-radius:6px; padding:0.5rem 0.75rem; color:var(--text); font-size:0.85rem;">
             <button type="submit" class="btn btn-secondary btn-sm">Enviar Prueba</button>
+          </form>
+        </div>
+      </div>
+    <!-- TAB 4: ANTI-SPAM Y SEGURIDAD -->
+    <?php elseif ($tab === 'security'): ?>
+      <div style="max-width:720px;">
+        <div class="card" style="padding:1.5rem; margin-bottom:1.5rem;">
+          <h3 class="card-title" style="margin-bottom:0.5rem;">Protección Anti-Spam de Suscripción</h3>
+          <p style="font-size:0.85rem; color:var(--text2); margin-bottom:1.5rem;">
+            Protege el formulario público contra bots usando Proof-of-Work en el navegador, límites de frecuencia globales y por IP, bloqueo de dominios desechables y Cloudflare Turnstile opcional.
+          </p>
+
+          <form method="POST">
+            <input type="hidden" name="csrf" value="<?= $csrf ?>">
+            <input type="hidden" name="action" value="save_security">
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-bottom:1rem;">
+              <div>
+                <label style="display:block; font-size:0.8rem; font-weight:600; margin-bottom:0.3rem;">Dificultad Proof-of-Work (SHA-256)</label>
+                <select name="pow_difficulty" style="width:100%; background:var(--bg3); border:1px solid var(--border); border-radius:6px; padding:0.6rem; color:var(--text); font-size:0.85rem;">
+                  <option value="0" <?= (int)$secCfg['pow_difficulty'] === 0 ? 'selected' : '' ?>>Desactivado</option>
+                  <option value="3" <?= (int)$secCfg['pow_difficulty'] === 3 ? 'selected' : '' ?>>Baja (3 ceros · ~10ms)</option>
+                  <option value="4" <?= (int)$secCfg['pow_difficulty'] === 4 ? 'selected' : '' ?>>Media (4 ceros · Recomendado)</option>
+                  <option value="5" <?= (int)$secCfg['pow_difficulty'] === 5 ? 'selected' : '' ?>>Alta (5 ceros · ~1-2s)</option>
+                </select>
+              </div>
+              <div>
+                <label style="display:block; font-size:0.8rem; font-weight:600; margin-bottom:0.3rem;">Tiempo mínimo antes de enviar (seg)</label>
+                <input type="number" name="min_submit_seconds" min="1" max="30" value="<?= (int)$secCfg['min_submit_seconds'] ?>"
+                       style="width:100%; background:var(--bg3); border:1px solid var(--border); border-radius:6px; padding:0.6rem; color:var(--text); font-size:0.85rem;">
+              </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:1rem; margin-bottom:1.25rem;">
+              <div>
+                <label style="display:block; font-size:0.8rem; font-weight:600; margin-bottom:0.3rem;">Máx. intentos / IP (10 min)</label>
+                <input type="number" name="ip_max_attempts" min="1" max="50" value="<?= (int)$secCfg['ip_max_attempts'] ?>"
+                       style="width:100%; background:var(--bg3); border:1px solid var(--border); border-radius:6px; padding:0.6rem; color:var(--text); font-size:0.85rem;">
+              </div>
+              <div>
+                <label style="display:block; font-size:0.8rem; font-weight:600; margin-bottom:0.3rem;">Límite global (10 min)</label>
+                <input type="number" name="global_max_per_10min" min="1" max="500" value="<?= (int)$secCfg['global_max_per_10min'] ?>"
+                       style="width:100%; background:var(--bg3); border:1px solid var(--border); border-radius:6px; padding:0.6rem; color:var(--text); font-size:0.85rem;">
+              </div>
+              <div>
+                <label style="display:block; font-size:0.8rem; font-weight:600; margin-bottom:0.3rem;">Límite global (1 hora)</label>
+                <input type="number" name="global_max_per_hour" min="1" max="2000" value="<?= (int)$secCfg['global_max_per_hour'] ?>"
+                       style="width:100%; background:var(--bg3); border:1px solid var(--border); border-radius:6px; padding:0.6rem; color:var(--text); font-size:0.85rem;">
+              </div>
+            </div>
+
+            <div style="margin-bottom:1.25rem;">
+              <label style="display:flex; align-items:center; gap:0.6rem; font-weight:600; cursor:pointer; margin-bottom:0.5rem;">
+                <input type="checkbox" name="block_disposable" value="1" <?= !empty($secCfg['block_disposable']) ? 'checked' : '' ?>>
+                <span>Bloquear dominios temporales / spam conocidos</span>
+              </label>
+              <textarea name="blocked_domains" rows="4" placeholder="columeds.us&#10;mailinator.com&#10;tempmail.com"
+                        style="width:100%; background:var(--bg3); border:1px solid var(--border); border-radius:6px; padding:0.6rem; color:var(--text); font-size:0.8rem; font-family:var(--font-mono);"><?= htmlspecialchars(implode("\n", (array)($secCfg['blocked_domains'] ?? []))) ?></textarea>
+              <div style="font-size:0.75rem; color:var(--muted); margin-top:0.25rem;">Un dominio por línea (también bloquea subdominios).</div>
+            </div>
+
+            <div style="border-top:1px solid var(--border); padding-top:1.25rem; margin-bottom:1.5rem;">
+              <label style="display:flex; align-items:center; gap:0.6rem; font-weight:600; cursor:pointer; margin-bottom:0.75rem;">
+                <input type="checkbox" name="turnstile_enabled" value="1" <?= !empty($secCfg['turnstile_enabled']) ? 'checked' : '' ?>>
+                <span>Activar Cloudflare Turnstile (captcha invisible/interactivo)</span>
+              </label>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
+                <div>
+                  <label style="display:block; font-size:0.8rem; font-weight:600; margin-bottom:0.3rem;">Site Key</label>
+                  <input type="text" name="turnstile_site_key" value="<?= htmlspecialchars($secCfg['turnstile_site_key'] ?? '') ?>" placeholder="0x4AAAAAAA..."
+                         style="width:100%; background:var(--bg3); border:1px solid var(--border); border-radius:6px; padding:0.6rem; color:var(--text); font-size:0.85rem;">
+                </div>
+                <div>
+                  <label style="display:block; font-size:0.8rem; font-weight:600; margin-bottom:0.3rem;">Secret Key</label>
+                  <input type="password" name="turnstile_secret_key" value="<?= htmlspecialchars($secCfg['turnstile_secret_key'] ?? '') ?>" placeholder="0x4AAAAAAA..."
+                         style="width:100%; background:var(--bg3); border:1px solid var(--border); border-radius:6px; padding:0.6rem; color:var(--text); font-size:0.85rem;">
+                </div>
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Guardar Protección Anti-Spam</button>
           </form>
         </div>
       </div>

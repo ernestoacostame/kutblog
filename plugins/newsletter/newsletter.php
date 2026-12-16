@@ -41,6 +41,41 @@ function newsletter_save_config(array $smtp): bool {
     return $ok;
 }
 
+function newsletter_default_blocked_domains(): array {
+    return [
+        'columeds.us', 'mailinator.com', 'guerrillamail.com', 'guerrillamail.org',
+        'sharklasers.com', 'tempmail.com', 'temp-mail.org', '10minutemail.com',
+        'yopmail.com', 'trashmail.com', 'dispostable.com', 'getnada.com',
+        'maildrop.cc', 'mohmal.com', 'fakeinbox.com', 'throwawaymail.com',
+    ];
+}
+
+function newsletter_security_config(): array {
+    $cfg = cms_config();
+    $sec = $cfg['newsletter_security'] ?? [];
+    return array_merge([
+        'pow_difficulty'       => 4,
+        'min_submit_seconds'   => 3,
+        'ip_max_attempts'      => 3,
+        'ip_window_seconds'    => 600,
+        'global_max_per_10min' => 15,
+        'global_max_per_hour'  => 40,
+        'block_disposable'     => true,
+        'blocked_domains'      => newsletter_default_blocked_domains(),
+        'turnstile_enabled'    => false,
+        'turnstile_site_key'   => '',
+        'turnstile_secret_key' => '',
+    ], is_array($sec) ? $sec : []);
+}
+
+function newsletter_save_security_config(array $sec): bool {
+    $cfg = cms_config();
+    $cfg['newsletter_security'] = array_merge(newsletter_security_config(), $sec);
+    $ok = file_put_contents(CONFIG_FILE, json_encode($cfg, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)) !== false;
+    cms_config(true);
+    return $ok;
+}
+
 function newsletter_get_subscribers(): array {
     $file = newsletter_file();
     if (!file_exists($file)) return [];
@@ -264,48 +299,163 @@ function newsletter_antibot_secret(): string {
 }
 
 /**
- * Create a signed math captcha challenge
+ * Resolve real client IP (supporting Cloudflare / reverse proxies)
+ */
+function newsletter_client_ip(): string {
+    foreach (['HTTP_CF_CONNECTING_IP', 'HTTP_X_REAL_IP', 'REMOTE_ADDR'] as $hdr) {
+        if (!empty($_SERVER[$hdr])) {
+            $ip = trim(explode(',', (string)$_SERVER[$hdr])[0]);
+            if (filter_var($ip, FILTER_VALIDATE_IP)) {
+                return $ip;
+            }
+        }
+    }
+    return 'unknown';
+}
+
+/**
+ * Check if email domain is in the blocked/disposable list
+ */
+function newsletter_is_blocked_domain(string $email): bool {
+    $atPos = strrpos($email, '@');
+    if ($atPos === false) return true;
+    $domain = strtolower(trim(substr($email, $atPos + 1)));
+    if ($domain === '') return true;
+
+    $sec = newsletter_security_config();
+    if (empty($sec['block_disposable'])) {
+        return false;
+    }
+    $blocked = array_map(static fn($d) => strtolower(trim((string)$d)), (array)($sec['blocked_domains'] ?? []));
+    $blocked = array_filter($blocked, static fn($d) => $d !== '');
+    if (in_array($domain, $blocked, true)) {
+        return true;
+    }
+    // Match subdomains of blocked domains
+    foreach ($blocked as $bd) {
+        if (str_ends_with($domain, '.' . $bd)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Verify Cloudflare Turnstile token if enabled
+ */
+function newsletter_verify_turnstile(string $token, string $ip = ''): ?string {
+    $sec = newsletter_security_config();
+    if (empty($sec['turnstile_enabled'])) {
+        return null;
+    }
+    $secret = trim((string)($sec['turnstile_secret_key'] ?? ''));
+    if ($secret === '') {
+        return null;
+    }
+    $token = trim($token);
+    if ($token === '') {
+        return 'Por favor completa la verificación de seguridad (Turnstile).';
+    }
+    $postData = http_build_query([
+        'secret'   => $secret,
+        'response' => $token,
+        'remoteip' => $ip,
+    ]);
+    $ctx = stream_context_create([
+        'http' => [
+            'method'  => 'POST',
+            'header'  => "Content-Type: application/x-www-form-urlencoded\r\n",
+            'content' => $postData,
+            'timeout' => 6,
+        ],
+    ]);
+    $resp = @file_get_contents('https://challenges.cloudflare.com/turnstile/v0/siteverify', false, $ctx);
+    if ($resp === false) {
+        return 'No se pudo validar Turnstile. Inténtalo de nuevo.';
+    }
+    $json = json_decode($resp, true);
+    if (empty($json['success'])) {
+        return 'Verificación Turnstile inválida o expirada. Inténtalo de nuevo.';
+    }
+    return null;
+}
+
+/**
+ * Create a signed math + Proof-of-Work antibot challenge
  */
 function newsletter_create_challenge(): array {
-    $a = random_int(1, 9);
-    $b = random_int(1, 9);
+    $sec = newsletter_security_config();
+    $difficulty = max(0, min(5, (int)($sec['pow_difficulty'] ?? 4)));
+    $words = [1 => 'uno', 2 => 'dos', 3 => 'tres', 4 => 'cuatro', 5 => 'cinco', 6 => 'seis', 7 => 'siete', 8 => 'ocho', 9 => 'nueve'];
+    $op = random_int(0, 1); // 0 = suma, 1 = resta
+    if ($op === 0) {
+        $a = random_int(2, 9);
+        $b = random_int(1, 9);
+        $expected = $a + $b;
+        $question = $words[$a] . ' + ' . $b;
+    } else {
+        $b = random_int(1, 5);
+        $a = random_int($b + 1, 9);
+        $expected = $a - $b;
+        $question = $a . ' - ' . $words[$b];
+    }
     $ts = time();
     $nonce = bin2hex(random_bytes(8));
-    $payload = base64_encode(json_encode(['a' => $a, 'b' => $b, 'ts' => $ts, 'n' => $nonce]));
+    $payload = base64_encode(json_encode([
+        'ans' => $expected,
+        'ts'  => $ts,
+        'n'   => $nonce,
+        'd'   => $difficulty,
+    ]));
     $sig = hash_hmac('sha256', $payload, newsletter_antibot_secret());
     return [
-        'token'    => $payload . '.' . $sig,
-        'question' => $a . ' + ' . $b,
+        'token'      => $payload . '.' . $sig,
+        'question'   => $question,
+        'difficulty' => $difficulty,
     ];
 }
 
 /**
- * Verify signed antibot challenge (HMAC, min submit time, expiry, one-time nonce, math answer)
+ * Verify signed antibot challenge (HMAC, min submit time, expiry, PoW, one-time nonce, math answer)
  */
-function newsletter_verify_challenge(string $token, string $answer): ?string {
+function newsletter_verify_challenge(string $token, string $answer, string $powNonce = ''): ?string {
+    $sec = newsletter_security_config();
+    $minSec = max(1, (int)($sec['min_submit_seconds'] ?? 3));
+
     $token = trim($token);
     $answer = trim($answer);
+    $powNonce = trim($powNonce);
     if ($token === '' || strpos($token, '.') === false) {
         return 'Falta la verificación antibot. Recarga la página e inténtalo de nuevo.';
     }
     [$payload, $sig] = explode('.', $token, 2);
-    $expected = hash_hmac('sha256', $payload, newsletter_antibot_secret());
-    if (!hash_equals($expected, $sig)) {
+    $expectedSig = hash_hmac('sha256', $payload, newsletter_antibot_secret());
+    if (!hash_equals($expectedSig, $sig)) {
         return 'Verificación antibot no válida. Recarga la página e inténtalo de nuevo.';
     }
     $data = json_decode((string)base64_decode($payload, true), true);
-    if (!is_array($data) || !isset($data['a'], $data['b'], $data['ts'], $data['n'])) {
+    if (!is_array($data) || !isset($data['ans'], $data['ts'], $data['n'])) {
         return 'Token antibot corrupto. Inténtalo de nuevo.';
     }
     $now = time();
     $age = $now - (int)$data['ts'];
-    if ($age < 2) {
+    if ($age < $minSec) {
         return 'Envío demasiado rápido. Espera un momento e inténtalo de nuevo.';
     }
-    if ($age > 7200) {
+    if ($age > 900) {
         return 'La verificación antibot ha expirado. Se generó una nueva pregunta, inténtalo de nuevo.';
     }
-    if ($answer === '' || !preg_match('/^-?\d+$/', $answer) || (int)$answer !== ((int)$data['a'] + (int)$data['b'])) {
+    $difficulty = (int)($data['d'] ?? 0);
+    if ($difficulty > 0) {
+        if ($powNonce === '' || !preg_match('/^[a-zA-Z0-9_-]{1,32}$/', $powNonce)) {
+            return 'Falta la prueba de verificación del navegador. Recarga e inténtalo de nuevo.';
+        }
+        $hash = hash('sha256', $payload . ':' . $powNonce);
+        if (strncmp($hash, str_repeat('0', $difficulty), $difficulty) !== 0) {
+            return 'Prueba de verificación antibot inválida. Inténtalo de nuevo.';
+        }
+    }
+    if ($answer === '' || !preg_match('/^-?\d+$/', $answer) || (int)$answer !== (int)$data['ans']) {
         return 'Respuesta incorrecta en la verificación antibot.';
     }
 
@@ -321,10 +471,35 @@ function newsletter_verify_challenge(string $token, string $answer): ?string {
     if (isset($nonces[$nonce])) {
         return 'Esta verificación ya fue utilizada. Inténtalo con la nueva pregunta.';
     }
-    $nonces[$nonce] = (int)$data['ts'] + 7200;
+    $nonces[$nonce] = (int)$data['ts'] + 900;
     @file_put_contents($nonceFile, json_encode($nonces), LOCK_EX);
 
     return null;
+}
+
+/**
+ * Global + per-IP rate limiter for public subscription attempts
+ */
+function newsletter_check_global_rate_limit(): bool {
+    $sec = newsletter_security_config();
+    $max10m = max(1, (int)($sec['global_max_per_10min'] ?? 15));
+    $max1h  = max(1, (int)($sec['global_max_per_hour'] ?? 40));
+
+    $dir = newsletter_dir();
+    if (!is_dir($dir)) @mkdir($dir, 0755, true);
+    $file = $dir . '/global_ratelimit.json';
+    $now = time();
+    $timestamps = file_exists($file) ? (json_decode((string)@file_get_contents($file), true) ?: []) : [];
+    $timestamps = array_values(array_filter((array)$timestamps, static fn($t) => ($now - (int)$t) < 3600));
+
+    $in10m = count(array_filter($timestamps, static fn($t) => ($now - (int)$t) < 600));
+    if ($in10m >= $max10m || count($timestamps) >= $max1h) {
+        @file_put_contents($file, json_encode($timestamps), LOCK_EX);
+        return false;
+    }
+    $timestamps[] = $now;
+    @file_put_contents($file, json_encode($timestamps), LOCK_EX);
+    return true;
 }
 
 /**
@@ -369,6 +544,9 @@ function newsletter_add_subscriber(string $email, string $name = ''): array {
     $name = trim($name);
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         return ['ok' => false, 'error' => 'Correo electrónico no válido'];
+    }
+    if (newsletter_is_blocked_domain($email)) {
+        return ['ok' => false, 'error' => 'No se permiten direcciones de correo temporales o bloqueadas.'];
     }
     if (!newsletter_validate_email_domain($email)) {
         return ['ok' => false, 'error' => 'El dominio del correo electrónico no existe o no acepta correos.'];
@@ -467,17 +645,61 @@ function newsletter_unsubscribe_token(string $token): bool {
  * Delete a subscriber
  */
 function newsletter_delete_subscriber(string $email): bool {
-    $email = strtolower(trim($email));
-    $subs = newsletter_get_subscribers();
-    $changed = false;
-    foreach ($subs as $k => $sub) {
-        if (strtolower($sub['email']) === $email) {
-            unset($subs[$k]);
-            $changed = true;
-            break;
+    return newsletter_delete_subscribers([$email]) > 0;
+}
+
+/**
+ * Delete multiple subscribers in bulk
+ */
+function newsletter_delete_subscribers(array $emails): int {
+    $targets = [];
+    foreach ($emails as $e) {
+        $norm = strtolower(trim((string)$e));
+        if ($norm !== '') {
+            $targets[$norm] = true;
         }
     }
-    return $changed ? newsletter_save_subscribers($subs) : false;
+    if (empty($targets)) return 0;
+
+    $subs = newsletter_get_subscribers();
+    $removed = 0;
+    foreach ($subs as $k => $sub) {
+        $em = strtolower(trim((string)($sub['email'] ?? '')));
+        if ($em !== '' && isset($targets[$em])) {
+            unset($subs[$k]);
+            $removed++;
+        }
+    }
+    if ($removed > 0) {
+        newsletter_save_subscribers($subs);
+    }
+    return $removed;
+}
+
+/**
+ * Purge pending subscribers (all or older than N days)
+ */
+function newsletter_purge_pending(int $olderThanDays = 0): int {
+    $subs = newsletter_get_subscribers();
+    $cutoff = $olderThanDays > 0 ? (time() - ($olderThanDays * 86400)) : null;
+    $removed = 0;
+    foreach ($subs as $k => $sub) {
+        if (($sub['status'] ?? '') !== 'pending') {
+            continue;
+        }
+        if ($cutoff !== null) {
+            $created = strtotime((string)($sub['created_at'] ?? '')) ?: 0;
+            if ($created > $cutoff) {
+                continue;
+            }
+        }
+        unset($subs[$k]);
+        $removed++;
+    }
+    if ($removed > 0) {
+        newsletter_save_subscribers($subs);
+    }
+    return $removed;
 }
 
 /**
@@ -1021,9 +1243,19 @@ function newsletter_broadcast_post(array $post, bool $force = false): array {
  */
 function newsletter_render_box(): string {
     $base = rtrim(base_url(), '/');
+    $sec = newsletter_security_config();
     $challenge = newsletter_create_challenge();
     $tokenAttr = htmlspecialchars($challenge['token'], ENT_QUOTES, 'UTF-8');
     $questionHtml = htmlspecialchars($challenge['question'], ENT_QUOTES, 'UTF-8');
+    $difficulty = (int)($challenge['difficulty'] ?? 4);
+    $turnstileEnabled = !empty($sec['turnstile_enabled']) && !empty($sec['turnstile_site_key']);
+    $turnstileSiteKey = htmlspecialchars((string)($sec['turnstile_site_key'] ?? ''), ENT_QUOTES, 'UTF-8');
+    $turnstileHtml = '';
+    if ($turnstileEnabled) {
+        $turnstileHtml = '
+        <div class="cf-turnstile" data-sitekey="' . $turnstileSiteKey . '" data-theme="dark" style="margin:0.25rem auto 0 auto;"></div>
+        <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>';
+    }
     return '
     <div class="kutblog-newsletter-widget" style="margin:2.5rem 0 1.5rem 0; padding:1.75rem; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.1); border-radius:12px; text-align:center;">
       <div style="font-size:1.75rem; margin-bottom:0.35rem;">📬</div>
@@ -1036,6 +1268,7 @@ function newsletter_render_box(): string {
           <input type="text" name="website" tabindex="-1" autocomplete="off">
         </div>
         <input type="hidden" name="nl_token" value="' . $tokenAttr . '">
+        <input type="hidden" name="nl_diff" value="' . $difficulty . '">
         <div style="display:flex; gap:0.5rem;">
           <input type="email" name="email" placeholder="tu-correo@ejemplo.com" required
                  style="flex:1; min-width:0; padding:0.6rem 0.85rem; border-radius:8px; border:1px solid var(--border, #3f3f46); background:rgba(0,0,0,0.2); color:var(--text, #fff); font-size:0.875rem;">
@@ -1047,40 +1280,74 @@ function newsletter_render_box(): string {
           <label style="margin:0;">Verificación antibot: ¿Cuánto es <strong class="nl-captcha-q">' . $questionHtml . '</strong>?</label>
           <input type="number" name="nl_answer" inputmode="numeric" required placeholder="?"
                  style="width:68px; padding:0.35rem 0.5rem; border-radius:6px; border:1px solid var(--border, #3f3f46); background:rgba(0,0,0,0.2); color:var(--text, #fff); font-size:0.85rem; text-align:center;">
-        </div>
+        </div>' . $turnstileHtml . '
       </form>
       <div class="nl-widget-msg" style="display:none; margin-top:0.85rem; font-size:0.85rem; font-weight:500;"></div>
       <script>
+      async function solveKutBlogPow(payload, diff) {
+        if (!diff || diff <= 0 || !window.crypto || !window.crypto.subtle) return "";
+        var target = "0".repeat(diff);
+        var enc = new TextEncoder();
+        for (var i = 0; i < 600000; i++) {
+          var nonce = i.toString(36);
+          var buf = await crypto.subtle.digest("SHA-256", enc.encode(payload + ":" + nonce));
+          var arr = new Uint8Array(buf);
+          var hex = "";
+          for (var j = 0; j < Math.ceil(diff / 2); j++) {
+            hex += arr[j].toString(16).padStart(2, "0");
+          }
+          if (hex.startsWith(target)) return nonce;
+        }
+        return "";
+      }
       function refreshKutBlogNewsletterChallenge(form) {
         fetch("' . $base . '/api/subscribe.php?challenge=1", {cache: "no-store"})
           .then(function(r){ return r.json(); })
           .then(function(c){
             if (c && c.ok) {
               var tok = form.querySelector("input[name=nl_token]");
+              var dif = form.querySelector("input[name=nl_diff]");
               var q = form.querySelector(".nl-captcha-q");
               var ans = form.querySelector("input[name=nl_answer]");
               if (tok) tok.value = c.token;
+              if (dif) dif.value = String(c.difficulty || 0);
               if (q) q.textContent = c.question;
               if (ans) ans.value = "";
             }
           }).catch(function(){});
+        if (window.turnstile) {
+          try { window.turnstile.reset(); } catch(e) {}
+        }
       }
-      function handleKutBlogNewsletter(e, form) {
+      async function handleKutBlogNewsletter(e, form) {
         e.preventDefault();
         var btn = form.querySelector("button[type=submit]");
         var msg = form.parentNode.querySelector(".nl-widget-msg");
         var email = form.querySelector("input[name=email]").value;
         var hp = form.querySelector("input[name=website]").value;
         var token = form.querySelector("input[name=nl_token]").value;
+        var diff = parseInt((form.querySelector("input[name=nl_diff]") || {}).value || "0", 10);
         var answer = form.querySelector("input[name=nl_answer]").value;
+        var tsEl = form.querySelector("input[name=cf-turnstile-response]");
+        var tsResp = tsEl ? tsEl.value : "";
         btn.disabled = true;
-        btn.textContent = "...";
-        fetch("' . $base . '/api/subscribe.php", {
-          method: "POST",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({email: email, website: hp, nl_token: token, nl_answer: answer})
-        }).then(function(r){ return r.json(); })
-        .then(function(d){
+        btn.textContent = "Verificando...";
+        try {
+          var payload = token.split(".")[0] || "";
+          var powNonce = await solveKutBlogPow(payload, diff);
+          var r = await fetch("' . $base . '/api/subscribe.php", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+              email: email,
+              website: hp,
+              nl_token: token,
+              nl_answer: answer,
+              nl_pow: powNonce,
+              "cf-turnstile-response": tsResp
+            })
+          });
+          var d = await r.json();
           msg.style.display = "block";
           if (d.ok) {
             msg.style.color = "#10b981";
@@ -1091,15 +1358,13 @@ function newsletter_render_box(): string {
             msg.textContent = d.error || "Ocurrió un error. Inténtalo de nuevo.";
           }
           refreshKutBlogNewsletterChallenge(form);
-          btn.disabled = false;
-          btn.textContent = "Suscribirme";
-        }).catch(function(){
+        } catch (err) {
           msg.style.display = "block";
           msg.style.color = "#ef4444";
           msg.textContent = "Error al conectar con el servidor.";
-          btn.disabled = false;
-          btn.textContent = "Suscribirme";
-        });
+        }
+        btn.disabled = false;
+        btn.textContent = "Suscribirme";
       }
       </script>
     </div>';

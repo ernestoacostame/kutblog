@@ -127,7 +127,12 @@ if ($method === 'GET') {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store, no-cache, must-revalidate');
         $challenge = newsletter_create_challenge();
-        echo json_encode(['ok' => true, 'token' => $challenge['token'], 'question' => $challenge['question']]);
+        echo json_encode([
+            'ok'         => true,
+            'token'      => $challenge['token'],
+            'question'   => $challenge['question'],
+            'difficulty' => $challenge['difficulty'] ?? 4,
+        ]);
         exit;
     }
 
@@ -181,11 +186,27 @@ if ($method === 'POST') {
     $jsonData = json_decode($input, true);
     $jsonData = is_array($jsonData) ? $jsonData : [];
 
-    // Rate limit by client IP
-    $clientIp = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
-    if (!newsletter_check_rate_limit($clientIp, 5, 600)) {
+    // Basic User-Agent sanity check
+    $ua = trim((string)($_SERVER['HTTP_USER_AGENT'] ?? ''));
+    if ($ua === '') {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => 'Solicitud rechazada.']);
+        exit;
+    }
+
+    // Rate limit by real client IP + global burst protection
+    $sec = newsletter_security_config();
+    $clientIp = newsletter_client_ip();
+    $maxIp = max(1, (int)($sec['ip_max_attempts'] ?? 3));
+    $winIp = max(60, (int)($sec['ip_window_seconds'] ?? 600));
+    if (!newsletter_check_rate_limit($clientIp, $maxIp, $winIp)) {
         http_response_code(429);
         echo json_encode(['ok' => false, 'error' => 'Demasiados intentos desde tu dirección. Espera unos minutos antes de volver a intentarlo.']);
+        exit;
+    }
+    if (!newsletter_check_global_rate_limit()) {
+        http_response_code(429);
+        echo json_encode(['ok' => false, 'error' => 'El servicio está recibiendo demasiadas solicitudes. Inténtalo más tarde.']);
         exit;
     }
 
@@ -196,10 +217,20 @@ if ($method === 'POST') {
         exit;
     }
 
-    // Signed math captcha + minimum submit time + one-time nonce verification
+    // Optional Cloudflare Turnstile verification
+    $tsToken = (string)($_POST['cf-turnstile-response'] ?? ($jsonData['cf-turnstile-response'] ?? ''));
+    $tsErr = newsletter_verify_turnstile($tsToken, $clientIp);
+    if ($tsErr !== null) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => $tsErr]);
+        exit;
+    }
+
+    // Signed math captcha + SHA-256 Proof-of-Work + minimum submit time + one-time nonce
     $nlToken  = (string)($_POST['nl_token']  ?? ($jsonData['nl_token']  ?? ''));
     $nlAnswer = (string)($_POST['nl_answer'] ?? ($jsonData['nl_answer'] ?? ''));
-    $challengeErr = newsletter_verify_challenge($nlToken, $nlAnswer);
+    $nlPow    = (string)($_POST['nl_pow']    ?? ($jsonData['nl_pow']    ?? ''));
+    $challengeErr = newsletter_verify_challenge($nlToken, $nlAnswer, $nlPow);
     if ($challengeErr !== null) {
         http_response_code(400);
         echo json_encode(['ok' => false, 'error' => $challengeErr]);
