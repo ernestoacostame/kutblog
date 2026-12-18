@@ -7,6 +7,7 @@
 <link href="/assets/fonts.css" rel="stylesheet">
 <style>:root { --accent: {{.BlogCfg.ThemeColor}}; --accent-rgb: {{.BlogCfg.AccentRGB}}; }</style>
 <link rel="stylesheet" href="{{.ThemeCSS}}">
+<link rel="icon" href="{{if .BlogCfg.SiteFavicon}}{{.BlogCfg.SiteFavicon}}{{else}}/favicon.ico{{end}}">
 </head>
 <body>
 <header class="site-header">

@@ -8,6 +8,7 @@
   <link href="{{.ThemeCSS}}" rel="stylesheet">
   <link rel="alternate" type="application/rss+xml" title="{{.SiteTitle}}" href="/rss.xml">
   <style>:root { --accent: {{.BlogCfg.ThemeColor}}; --accent-rgb: {{.BlogCfg.AccentRGB}}; }</style>
+<link rel="icon" href="{{if .BlogCfg.SiteFavicon}}{{.BlogCfg.SiteFavicon}}{{else}}/favicon.ico{{end}}">
 </head>
 <body>
 <header class="site-header">

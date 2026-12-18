@@ -233,7 +233,14 @@ func (app *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/favicon.ico", "/favicon.svg":
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 		if app.blogCfg.SiteFavicon != "" {
-			rel := strings.TrimPrefix(app.blogCfg.SiteFavicon, "/")
+			rel := app.blogCfg.SiteFavicon
+			if idx := strings.Index(rel, "://"); idx >= 0 {
+				rest := rel[idx+3:]
+				if slash := strings.IndexByte(rest, '/'); slash >= 0 {
+					rel = rest[slash:]
+				}
+			}
+			rel = strings.TrimPrefix(rel, "/")
 			fp := filepath.Join(app.svcCfg.DataDir, filepath.Clean(rel))
 			if strings.HasPrefix(fp, app.svcCfg.DataDir) {
 				if _, err := os.Stat(fp); err == nil {
@@ -257,6 +264,17 @@ func (app *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				http.ServeFile(w, r, fp)
 				return
 			}
+		}
+		embPath := "static/favicon.ico"
+		embType := "image/x-icon"
+		if p == "/favicon.svg" {
+			embPath = "static/favicon.svg"
+			embType = "image/svg+xml"
+		}
+		if b, err := embeddedFS.ReadFile(embPath); err == nil {
+			w.Header().Set("Content-Type", embType)
+			_, _ = w.Write(b)
+			return
 		}
 		http.NotFound(w, r)
 		return

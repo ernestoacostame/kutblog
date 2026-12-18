@@ -8,6 +8,7 @@
 <script>(function(){try{var t=localStorage.getItem('kut_theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
 <style>:root { --accent: {{.BlogCfg.ThemeColor}}; --accent-rgb: {{.BlogCfg.AccentRGB}}; }</style>
 <link rel="stylesheet" href="/static/themes/calendar.css">
+<link rel="icon" href="{{if .BlogCfg.SiteFavicon}}{{.BlogCfg.SiteFavicon}}{{else}}/favicon.ico{{end}}">
 </head>
 <body>
 <header class="calendar-header">

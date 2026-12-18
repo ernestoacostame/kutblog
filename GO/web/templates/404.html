@@ -5,6 +5,7 @@
   <title>404 · {{.SiteTitle}}</title>
   <link href="/assets/fonts.css" rel="stylesheet">
   <link href="/static/theme.css" rel="stylesheet">
+<link rel="icon" href="{{if .BlogCfg.SiteFavicon}}{{.BlogCfg.SiteFavicon}}{{else}}/favicon.ico{{end}}">
 </head>
 <body class="{{if .ThemeDark}}theme-dark{{end}}">
   <div class="container" style="text-align:center;padding-top:5rem">
