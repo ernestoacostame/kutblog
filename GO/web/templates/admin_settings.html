@@ -1,0 +1,245 @@
+{{template "admin_top" .}}
+{{if .Saved}}<div class="alert alert-success">✓ Ajustes guardados correctamente.</div>{{end}}
+{{if .MsgError}}<div class="alert alert-error">✕ {{.MsgError}}</div>{{end}}
+
+<div class="settings-layout">
+  <aside class="settings-sidebar">
+    <div class="card" style="padding:0.65rem">
+      <div class="settings-nav">
+        <button type="button" class="settings-nav-item {{if eq .Section "general"}}active{{end}}" data-sec="general" onclick="switchSection('general')">⚙️ General</button>
+        <a href="/admin/themes.php?tab=appearance" class="settings-nav-item">🎨 Apariencia ↗</a>
+        <button type="button" class="settings-nav-item {{if eq .Section "profile"}}active{{end}}" data-sec="profile" onclick="switchSection('profile')">👤 Mi Perfil & Avatar</button>
+        <button type="button" class="settings-nav-item {{if eq .Section "security"}}active{{end}}" data-sec="security" onclick="switchSection('security')">
+          🔒 Seguridad & 2FA
+          {{if .UserObj.TwoFactorEnabled}}<span class="badge badge-green" style="margin-left:auto;font-size:0.68rem">2FA</span>{{end}}
+        </button>
+        <a href="/admin/users.php" class="settings-nav-item">👥 Gestión de Usuarios ↗</a>
+        <button type="button" class="settings-nav-item {{if eq .Section "cache"}}active{{end}}" data-sec="cache" onclick="switchSection('cache')">🖼️ Multimedia & Caché</button>
+        <button type="button" class="settings-nav-item {{if eq .Section "mastodon"}}active{{end}}" data-sec="mastodon" onclick="switchSection('mastodon')">🐘 Mastodon / Fediverso</button>
+      </div>
+    </div>
+  </aside>
+
+  <div>
+    <!-- General -->
+    <div class="settings-section {{if eq .Section "general"}}active{{end}}" id="section-general">
+      <div class="card">
+        <div class="card-header"><span class="card-title">Configuración general</span></div>
+        <div class="card-body">
+          <form method="POST" action="/admin/settings.php?section=general">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <input type="hidden" name="action" value="general">
+            <div class="form-row">
+              <div class="form-group"><label class="form-label">Título del sitio</label><input type="text" name="site_title" value="{{.BlogCfg.SiteTitle}}" required></div>
+              <div class="form-group"><label class="form-label">Subtítulo / Tagline</label><input type="text" name="tagline" value="{{.BlogCfg.Tagline}}"></div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label class="form-label">URL base</label><input type="url" name="base_url" value="{{.BlogCfg.BaseURL}}"></div>
+              <div class="form-group">
+                <label class="form-label">Idioma del sitio</label>
+                <select name="language">
+                  <option value="es" {{if ne .BlogCfg.Language "en"}}selected{{end}}>Español (es)</option>
+                  <option value="en" {{if eq .BlogCfg.Language "en"}}selected{{end}}>English (en)</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label class="form-label">Artículos por página</label><input type="number" name="posts_per_page" value="{{.BlogCfg.PostsPerPage}}" min="1" max="50"></div>
+              <div class="form-group"><label class="form-label">Artículos en el feed RSS</label><input type="number" name="rss_posts_limit" value="{{.BlogCfg.RSSPostsLimit}}" min="1" max="100"></div>
+            </div>
+            <div class="form-group"><label class="form-label">Zona horaria</label><input type="text" name="timezone" value="{{if .BlogCfg.Timezone}}{{.BlogCfg.Timezone}}{{else}}UTC{{end}}" placeholder="America/Mexico_City"></div>
+            <div class="form-group"><label class="form-label">Texto del pie de página</label><input type="text" name="footer_text" value="{{.BlogCfg.FooterText}}"></div>
+            <div class="form-group"><label class="form-label">HTML personalizado en el pie</label><textarea name="custom_footer_html" rows="3">{{.BlogCfg.CustomFooterHTML}}</textarea></div>
+            <div style="border-top:1px solid var(--border);padding-top:1rem;margin-top:1rem;margin-bottom:1.25rem">
+              <div style="font-weight:600;margin-bottom:0.65rem">Tabla de contenidos (TOC)</div>
+              <div style="display:flex;gap:1.5rem;flex-wrap:wrap;align-items:center">
+                <label style="display:flex;align-items:center;gap:0.45rem"><input type="checkbox" name="toc_enabled" value="1" {{if .BlogCfg.TOCEnabled}}checked{{end}}> Activar TOC en artículos</label>
+                <label style="display:flex;align-items:center;gap:0.45rem"><input type="checkbox" name="toc_open" value="1" {{if .BlogCfg.TOCOpen}}checked{{end}}> Expandida por defecto</label>
+                <label style="display:flex;align-items:center;gap:0.45rem">Mín. encabezados: <input type="number" name="toc_min_headings" value="{{if .BlogCfg.TOCMinHeadings}}{{.BlogCfg.TOCMinHeadings}}{{else}}3{{end}}" min="2" max="10" style="width:70px"></label>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary">Guardar cambios</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Profile -->
+    <div class="settings-section {{if eq .Section "profile"}}active{{end}}" id="section-profile">
+      <div class="card">
+        <div class="card-header"><span class="card-title">Mi Perfil & Avatar</span></div>
+        <div class="card-body">
+          <form method="POST" action="/admin/settings.php?section=profile" enctype="multipart/form-data">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <input type="hidden" name="action" value="update_profile">
+            <div style="display:flex;align-items:center;gap:1.25rem;margin-bottom:1.25rem">
+              {{if .UserObj.Avatar}}
+                <img src="{{.UserObj.Avatar}}" id="profile-avatar-prev" style="width:68px;height:68px;border-radius:50%;object-fit:cover;border:2px solid var(--border)">
+              {{else}}
+                <div id="profile-avatar-prev" class="user-avatar" style="width:68px;height:68px;font-size:1.4rem">{{.UserInitial}}</div>
+              {{end}}
+              <div>
+                <input type="file" name="avatar_file" accept="image/*" style="margin-bottom:0.4rem">
+                {{if .UserObj.Avatar}}
+                <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.84rem;color:var(--red)"><input type="checkbox" name="remove_avatar" value="1"> Eliminar avatar actual</label>
+                {{end}}
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label class="form-label">Nombre visible</label><input type="text" name="name" value="{{.UserObj.Name}}"></div>
+              <div class="form-group"><label class="form-label">Email</label><input type="email" name="email" value="{{.UserObj.Email}}"></div>
+            </div>
+            <div class="form-group"><label class="form-label">Biografía</label><textarea name="bio" rows="3">{{.UserObj.Bio}}</textarea></div>
+            <button type="submit" class="btn btn-primary">Actualizar perfil</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Security & 2FA -->
+    <div class="settings-section {{if eq .Section "security"}}active{{end}}" id="section-security">
+      <div class="card">
+        <div class="card-header"><span class="card-title">Cambiar contraseña</span></div>
+        <div class="card-body">
+          <form method="POST" action="/admin/settings.php?section=security">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <input type="hidden" name="action" value="security_password">
+            <div class="form-group"><label class="form-label">Contraseña actual</label><input type="password" name="current_password" required></div>
+            <div class="form-row">
+              <div class="form-group"><label class="form-label">Nueva contraseña (mín. 8)</label><input type="password" name="new_password" required minlength="8"></div>
+              <div class="form-group"><label class="form-label">Confirmar contraseña</label><input type="password" name="confirm_password" required minlength="8"></div>
+            </div>
+            <button type="submit" class="btn btn-primary">Cambiar contraseña</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Autenticación en dos pasos (2FA / TOTP)</span>
+          {{if .UserObj.TwoFactorEnabled}}<span class="badge badge-green">✓ Activo</span>{{else}}<span class="badge badge-gray">Inactivo</span>{{end}}
+        </div>
+        <div class="card-body">
+          {{if .UserObj.TwoFactorEnabled}}
+            <p style="font-size:0.9rem;color:var(--text2);margin-bottom:1rem">Tu cuenta está protegida con verificación TOTP.</p>
+            <div style="display:flex;gap:0.65rem;flex-wrap:wrap">
+              <form method="POST" action="/admin/settings.php?section=security">
+                <input type="hidden" name="csrf" value="{{.CSRF}}">
+                <input type="hidden" name="action" value="regenerate_recovery_codes">
+                <button type="submit" class="btn btn-secondary">Regenerar códigos de recuperación</button>
+              </form>
+              <form method="POST" action="/admin/settings.php?section=security" onsubmit="return confirm('¿Desactivar 2FA?')">
+                <input type="hidden" name="csrf" value="{{.CSRF}}">
+                <input type="hidden" name="action" value="disable_2fa">
+                <button type="submit" class="btn btn-danger">Desactivar 2FA</button>
+              </form>
+            </div>
+          {{else}}
+            <p style="font-size:0.9rem;color:var(--text2);margin-bottom:1rem">Usa una app TOTP (Bitwarden, Google Authenticator, Aegis) con este secreto:</p>
+            <div style="background:var(--surface2);padding:0.75rem 1rem;border-radius:8px;font-family:var(--font-mono);font-size:0.9rem;margin-bottom:1rem;word-break:break-all">
+              <strong>Secreto:</strong> {{.PendingSecret}}
+            </div>
+            <form method="POST" action="/admin/settings.php?section=security" style="display:flex;gap:0.65rem;align-items:end;flex-wrap:wrap">
+              <input type="hidden" name="csrf" value="{{.CSRF}}">
+              <input type="hidden" name="action" value="enable_2fa">
+              <input type="hidden" name="totp_secret" value="{{.PendingSecret}}">
+              <div style="flex:1;min-width:180px">
+                <label class="form-label">Código de 6 dígitos</label>
+                <input type="text" name="totp_code" placeholder="123456" required maxlength="6">
+              </div>
+              <button type="submit" class="btn btn-primary">Verificar y activar 2FA</button>
+            </form>
+          {{end}}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><span class="card-title">Duración de sesión</span></div>
+        <div class="card-body">
+          <form method="POST" action="/admin/settings.php?section=security" style="display:flex;gap:0.75rem;align-items:end">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <input type="hidden" name="action" value="save_session_duration">
+            <div style="flex:1;max-width:260px">
+              <label class="form-label">Recordar sesión durante</label>
+              <select name="remember_me_days">
+                <option value="7" {{if eq .BlogCfg.RememberMeDays 7}}selected{{end}}>7 días</option>
+                <option value="30" {{if eq .BlogCfg.RememberMeDays 30}}selected{{end}}>30 días</option>
+                <option value="90" {{if eq .BlogCfg.RememberMeDays 90}}selected{{end}}>90 días</option>
+                <option value="365" {{if eq .BlogCfg.RememberMeDays 365}}selected{{end}}>1 año</option>
+              </select>
+            </div>
+            <button type="submit" class="btn btn-secondary">Guardar</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Cache -->
+    <div class="settings-section {{if eq .Section "cache"}}active{{end}}" id="section-cache">
+      <div class="card">
+        <div class="card-header"><span class="card-title">Multimedia & Caché de Imágenes</span></div>
+        <div class="card-body">
+          <p style="font-size:0.9rem;color:var(--text2);margin-bottom:1rem">
+            Archivos en caché: <strong>{{.CacheCount}}</strong> ({{.CacheMB}} MB)
+          </p>
+          <form method="POST" action="/admin/settings.php?section=cache">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <input type="hidden" name="action" value="clear_image_cache">
+            <button type="submit" class="btn btn-danger">Vaciar caché de imágenes</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mastodon -->
+    <div class="settings-section {{if eq .Section "mastodon"}}active{{end}}" id="section-mastodon">
+      <div class="card">
+        <div class="card-header"><span class="card-title">Mastodon / Fediverso</span></div>
+        <div class="card-body">
+          <form method="POST" action="/admin/settings.php?section=mastodon">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <input type="hidden" name="action" value="mastodon">
+            <div class="form-row">
+              <div class="form-group"><label class="form-label">Mastodon URL</label><input type="url" name="mastodon_url" value="{{.BlogCfg.MastodonURL}}" placeholder="https://mastodon.social/@tuusuario"></div>
+              <div class="form-group"><label class="form-label">Mastodon Handle</label><input type="text" name="mastodon_handle" value="{{.BlogCfg.MastodonHandle}}" placeholder="@tuusuario@mastodon.social"></div>
+            </div>
+            <div class="form-group"><label class="form-label">Usuario Fediverso local (ActivityPub)</label><input type="text" name="fediverse_username" value="{{.BlogCfg.FediverseUsername}}"></div>
+            <button type="submit" class="btn btn-primary">Guardar</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{{if .ShowRecoveryModal}}
+<div class="modal-backdrop open" id="recovery-codes-modal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span class="modal-title">Códigos de recuperación 2FA</span>
+      <button type="button" class="modal-close" onclick="document.getElementById('recovery-codes-modal').classList.remove('open')">✕</button>
+    </div>
+    <div class="modal-body">
+      <p style="font-size:0.88rem;color:var(--text2);margin-bottom:0.85rem">Guarda estos códigos en un lugar seguro. Cada uno funciona una sola vez:</p>
+      <pre id="rec-codes-txt" style="background:var(--surface2);padding:1rem;border-radius:8px;font-family:var(--font-mono);font-size:0.9rem">{{range .UserObj.RecoveryCodes}}{{.}}
+{{end}}</pre>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" onclick="navigator.clipboard.writeText(document.getElementById('rec-codes-txt').innerText)">Copiar códigos</button>
+      <button type="button" class="btn btn-primary" onclick="document.getElementById('recovery-codes-modal').classList.remove('open')">Entendido</button>
+    </div>
+  </div>
+</div>
+{{end}}
+
+<script>
+function switchSection(sec){
+  document.querySelectorAll('.settings-section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.settings-nav-item[data-sec]').forEach(b => b.classList.remove('active'));
+  var target = document.getElementById('section-' + sec);
+  var btn = document.querySelector('.settings-nav-item[data-sec="' + sec + '"]');
+  if(target) target.classList.add('active');
+  if(btn) btn.classList.add('active');
+}
+</script>
+{{template "admin_bottom" .}}

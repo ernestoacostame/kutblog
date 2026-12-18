@@ -1,0 +1,489 @@
+{{template "admin_top" .}}
+{{if .Message}}<div class="alert alert-success">✓ {{.Message}}</div>{{end}}
+{{if .Error}}<div class="alert alert-error">⚠ {{.Error}}</div>{{end}}
+<div style="margin-bottom:1rem"><a href="/admin/plugins.php" class="btn btn-secondary btn-sm">← Volver a Plugins</a>
+</div>
+
+{{if eq .PluginID "search-replace"}}
+<div class="card">
+  <div class="card-header"><span class="card-title">Buscar y reemplazar en artículos y páginas</span></div>
+  <div class="card-body">
+    <form method="post">
+      <input type="hidden" name="action" value="search_replace">
+      <div class="field"><label>Buscar texto</label><input type="text" name="find" required></div>
+      <div class="field"><label>Reemplazar con</label><input type="text" name="replace"></div>
+      <button class="btn btn-primary" type="submit">Ejecutar reemplazo</button>
+    </form>
+  </div>
+</div>
+
+{{else if eq .PluginID "wp-import"}}
+<div class="card">
+  <div class="card-header"><span class="card-title">Importar WordPress (WXR XML)</span></div>
+  <div class="card-body">
+    <form method="post" enctype="multipart/form-data">
+      <div class="field"><label>Archivo XML de exportación de WordPress</label><input type="file" name="wxr"
+          accept=".xml" required></div>
+      <button class="btn btn-primary" type="submit">Importar XML</button>
+    </form>
+  </div>
+</div>
+
+{{else if eq .PluginID "fediverse"}}
+<div class="settings-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:1.5rem; align-items:start">
+  <div style="display:flex; flex-direction:column; gap:1.5rem">
+    <div class="card" style="overflow:hidden; border-radius:12px; border:1px solid var(--border); box-shadow:0 4px 12px rgba(0,0,0,0.15); margin-bottom:0">
+      <div id="profile-cover-bg" style="height:140px; background:{{if index .RawCfg "fediverse_cover"}}url('{{index .RawCfg "fediverse_cover"}}'){{else}}linear-gradient(135deg, var(--accent), var(--border)){{end}}; background-size:cover; background-position:center"></div>
+      <div style="padding:1rem 1.25rem 1.25rem; position:relative">
+        <div style="display:flex; align-items:flex-end; gap:1rem; margin-top:-55px; margin-bottom:1rem">
+          <img id="profile-avatar-img" src="{{if index .RawCfg "fediverse_avatar"}}{{index .RawCfg "fediverse_avatar"}}{{else}}/favicon.ico{{end}}" style="width:80px; height:80px; border-radius:50%; border:3px solid var(--surface); object-fit:cover; background:var(--surface2); box-shadow:0 4px 8px rgba(0,0,0,0.2)">
+          <div style="padding-bottom:5px">
+            <div id="profile-name-text" style="font-weight:700; font-size:1.15rem; color:var(--text); line-height:1.2">{{if index .RawCfg "fediverse_name"}}{{index .RawCfg "fediverse_name"}}{{else}}{{.SiteTitle}}{{end}}</div>
+            <div id="profile-handle-text" style="font-size:0.85rem; color:var(--accent); font-family:monospace; user-select:all">@{{.FedUser}}@{{.FedDomain}}</div>
+          </div>
+        </div>
+        <p id="profile-bio-text" style="font-size:0.88rem; color:var(--text); line-height:1.4; margin-bottom:1rem; background:var(--surface2); padding:0.6rem 0.8rem; border-radius:6px; border-left:3px solid var(--accent); white-space:pre-wrap">{{if index .RawCfg "fediverse_bio"}}{{index .RawCfg "fediverse_bio"}}{{else}}{{.Tagline}}{{end}}</p>
+        <p style="font-size:0.82rem; color:var(--text2); line-height:1.4; margin-bottom:1rem">Cualquier usuario del Fediverso (ej. Mastodon) puede buscar y seguir esta dirección para recibir tus nuevos artículos directamente en su timeline y comentarlos de forma nativa.</p>
+        <div style="background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:0.75rem; font-size:0.8rem; color:var(--text2)">
+          <strong>Endpoint del Actor:</strong><br>
+          <a href="{{.FedActorURL}}" target="_blank" style="color:var(--accent); font-family:monospace; word-break:break-all">{{.FedActorURL}}</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:0">
+      <div class="card-header"><span class="card-title">Ajustes del Perfil Federado</span></div>
+      <div class="card-body">
+        <form method="POST">
+          <input type="hidden" name="_form" value="fediverse_settings">
+          <div class="field"><label>Usuario Federado (Slug)</label><input type="text" name="fediverse_username" value="{{.FedUser}}" required></div>
+          <div class="field"><label>Nombre a mostrar (Display Name)</label><input type="text" name="fediverse_name" value="{{index .RawCfg "fediverse_name"}}" placeholder="{{.SiteTitle}}"></div>
+          <div class="field"><label>Biografía (Bio)</label><textarea name="fediverse_bio" rows="3" placeholder="{{.Tagline}}">{{index .RawCfg "fediverse_bio"}}</textarea></div>
+          <div class="field">
+            <label>Avatar (Imagen de Perfil)</label>
+            <div style="display:flex; gap:1rem; align-items:center">
+              <img id="avatar-preview-img" src="{{if index .RawCfg "fediverse_avatar"}}{{index .RawCfg "fediverse_avatar"}}{{else}}/favicon.ico{{end}}" style="width:54px; height:54px; border-radius:50%; object-fit:cover; border:1px solid var(--border)">
+              <input type="text" name="fediverse_avatar" value="{{index .RawCfg "fediverse_avatar"}}" placeholder="https://..." style="flex:1; font-family:monospace; font-size:0.85rem">
+            </div>
+          </div>
+          <div class="field">
+            <label>Portada (Banner de Perfil)</label>
+            <input type="text" name="fediverse_cover" value="{{index .RawCfg "fediverse_cover"}}" placeholder="https://..." style="font-family:monospace; font-size:0.85rem">
+          </div>
+          <div class="field"><label>Tu cuenta Mastodon personal (Handle)</label><input type="text" name="admin_mastodon_handle" value="{{index .RawCfg "admin_mastodon_handle"}}" placeholder="@usuario@mastodon.social"></div>
+          <div class="field"><label>URL de tu Perfil Mastodon personal</label><input type="url" name="admin_mastodon_url" value="{{.BlogCfg.MastodonURL}}" placeholder="https://mastodon.social/@usuario"></div>
+          <button type="submit" class="btn btn-primary">Guardar y Actualizar Perfil</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:0">
+      <div class="card-header"><span class="card-title">Bloquear Dominios del Fediverso</span></div>
+      <div class="card-body">
+        <form method="POST" style="display:flex; gap:0.5rem; margin-bottom:1rem">
+          <input type="hidden" name="_form" value="fediverse_block">
+          <input type="text" name="block_domain" placeholder="ej. spammer.social" required style="flex:1">
+          <button type="submit" class="btn btn-primary">Bloquear</button>
+        </form>
+        {{if not .FedBlocks}}
+          <p style="font-size:0.82rem; color:var(--muted); text-align:center; padding:0.5rem 0">No hay dominios bloqueados actualmente.</p>
+        {{else}}
+          <div style="max-height:150px; overflow-y:auto; border:1px solid var(--border); border-radius:6px">
+            {{range .FedBlocks}}
+              <div style="display:flex; justify-content:space-between; align-items:center; padding:0.5rem 0.75rem; border-bottom:1px solid var(--border2)">
+                <span style="font-size:0.85rem">{{.}}</span>
+                <form method="POST" style="margin:0"><input type="hidden" name="_form" value="fediverse_unblock"><input type="hidden" name="unblock_domain" value="{{.}}"><button type="submit" class="btn btn-danger btn-sm">Desbloquear</button></form>
+              </div>
+            {{end}}
+          </div>
+        {{end}}
+      </div>
+    </div>
+  </div>
+
+  <div style="display:flex; flex-direction:column; gap:1.5rem">
+    <div class="card" style="margin-bottom:0">
+      <div class="card-header"><span class="card-title">Seguidores en el Fediverso ({{len .FedFollowers}})</span></div>
+      <div class="card-body" style="padding:0">
+        {{if not .FedFollowers}}
+          <div style="text-align:center; padding:3rem; color:var(--muted)"><p style="font-size:0.875rem">Aún no tienes seguidores.</p></div>
+        {{else}}
+          <div style="max-height:380px; overflow-y:auto; display:flex; flex-direction:column">
+            {{range .FedFollowers}}
+              <div style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem 1rem; border-bottom:1px solid var(--border)">
+                <img src="{{if .avatar}}{{.avatar}}{{else}}/favicon.ico{{end}}" style="width:34px; height:34px; border-radius:50%; object-fit:cover; background:var(--surface2)">
+                <div style="flex:1; min-width:0">
+                  <div style="font-weight:600; font-size:0.85rem; color:var(--text)">{{if .name}}{{.name}}{{else}}{{.handle}}{{end}}</div>
+                  <div style="font-size:0.75rem; color:var(--muted); font-family:monospace"><a href="{{.actor_url}}" target="_blank" style="color:inherit">{{.handle}}</a></div>
+                </div>
+              </div>
+            {{end}}
+          </div>
+        {{end}}
+      </div>
+    </div>
+
+    <div class="card" style="border-color:rgba(248,113,113,0.3); margin-bottom:0">
+      <div class="card-header" style="border-bottom-color:rgba(248,113,113,0.3)"><span class="card-title" style="color:var(--red)">Zona de Peligro: Reiniciar Federación</span></div>
+      <div class="card-body">
+        <p style="font-size:0.85rem; color:var(--text2); line-height:1.4; margin-bottom:1rem">
+          Al reiniciar la federación:<br>• Se eliminarán todos tus seguidores actuales en el Fediverso.<br>• Se borrará el historial de publicaciones del outbox y cola de envíos.<br>• Se regenerarán tus claves de firma criptográfica RSA para el actor.
+        </p>
+        <form method="POST" onsubmit="return confirm('¿PELIGRO! ¿Seguro que deseas reiniciar la federación de este blog?');">
+          <input type="hidden" name="_form" value="fediverse_reset">
+          <button type="submit" class="btn btn-danger" style="width:100%; justify-content:center">Resetear Federación Completa</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+{{else if eq .PluginID "kutpod"}}
+<div class="card" style="border-left:4px solid #ff5f7e;margin-bottom:1.25rem">
+  <div class="card-body" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem">
+    <div>
+      <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:0.25rem">
+        <span style="font-size:1.1rem;font-weight:700;color:#ff5f7e">KutPod Studio</span>
+        {{if .KutPodDBOk}}
+          <span class="badge badge-success">SQLite Conectado</span>
+        {{else if eq (index .KutPod "connection_mode") "remote"}}
+          <span class="badge badge-info">Modo Remoto</span>
+        {{else}}
+          <span class="badge badge-warning">Configuración requerida</span>
+        {{end}}
+      </div>
+      <div style="font-size:0.85rem;color:var(--text2)">Sincroniza episodios de podcast, reproductor embebido, timestamps y directorio <code>/podcasts</code>.</div>
+    </div>
+    <a href="?action=settings&plugin=kutpod&sync=1" class="btn btn-secondary">Sincronizar episodios ahora</a>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:1.25rem">
+  <div class="card-header"><span class="card-title">Webhook de Integración</span></div>
+  <div class="card-body">
+    <div class="grid-2">
+      <div class="field">
+        <label>URL del Webhook (para pegar en KutPod)</label>
+        <div style="display:flex;gap:0.5rem">
+          <input type="text" id="kp-webhook-url" value="{{.WebhookURL}}" readonly>
+          <button type="button" class="btn btn-secondary" onclick="navigator.clipboard.writeText(document.getElementById('kp-webhook-url').value);this.textContent='Copiado'">Copiar</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>Webhook Secret</label>
+        <div style="display:flex;gap:0.5rem">
+          <input type="text" id="kp-webhook-secret" name="webhook_secret_preview" value="{{index .KutPod "webhook_secret"}}" readonly>
+          <button type="button" class="btn btn-secondary" onclick="var s=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');document.getElementById('kp-webhook-secret').value=s;document.getElementById('kp-webhook-secret-hidden').value=s;">Generar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header"><span class="card-title">Conexión y Automatización</span></div>
+  <div class="card-body">
+    <form method="post">
+      <input type="hidden" id="kp-webhook-secret-hidden" name="webhook_secret" value="{{index .KutPod "webhook_secret"}}">
+      <div class="grid-2">
+        <div class="field">
+          <label>Modo de conexión</label>
+          <select name="connection_mode">
+            <option value="local" {{if eq (index .KutPod "connection_mode") "local"}}selected{{end}}>Base de datos SQLite local</option>
+            <option value="remote" {{if eq (index .KutPod "connection_mode") "remote"}}selected{{end}}>API remota (URL)</option>
+          </select>
+        </div>
+        <div class="field"><label>URL de KutPod</label><input type="text" name="instance_url" value="{{index .KutPod "instance_url"}}" placeholder="https://pod.tudominio.com"></div>
+        <div class="field"><label>Ruta local kutpod.db</label><input type="text" name="local_db_path" value="{{index .KutPod "local_db_path"}}" placeholder="/var/www/html/kutpod/data/kutpod.db"></div>
+        <div class="field"><label>Categoría por defecto</label><input type="text" name="default_category" value="{{index .KutPod "default_category"}}" placeholder="Podcast"></div>
+        <div class="field">
+          <label>Estado por defecto</label>
+          <select name="default_status">
+            <option value="published" {{if eq (index .KutPod "default_status") "published"}}selected{{end}}>Publicado</option>
+            <option value="draft" {{if eq (index .KutPod "default_status") "draft"}}selected{{end}}>Borrador</option>
+          </select>
+        </div>
+        <div class="field"><label>Slug directorio (/podcasts)</label><input type="text" name="directory_slug" value="{{index .KutPod "directory_slug"}}" placeholder="podcasts"></div>
+        <div class="field">
+          <label>Posición del reproductor</label>
+          <select name="player_position">
+            <option value="top" {{if eq (index .KutPod "player_position") "top"}}selected{{end}}>Arriba del artículo</option>
+            <option value="bottom" {{if eq (index .KutPod "player_position") "bottom"}}selected{{end}}>Abajo del artículo</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Tema del reproductor</label>
+          <select name="player_theme">
+            <option value="dark" {{if eq (index .KutPod "player_theme") "dark"}}selected{{end}}>Oscuro</option>
+            <option value="light" {{if eq (index .KutPod "player_theme") "light"}}selected{{end}}>Claro</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:0.6rem;margin:1rem 0 1.25rem">
+        <label style="display:flex;align-items:center;gap:0.5rem"><input type="checkbox" name="categorize_by_show" value="1" {{if index .KutPod "categorize_by_show"}}checked{{end}}> Categorizar automáticamente por nombre del programa</label>
+        <label style="display:flex;align-items:center;gap:0.5rem"><input type="checkbox" name="auto_update_notes" value="1" {{if index .KutPod "auto_update_notes"}}checked{{end}}> Actualizar notas del episodio si cambian en KutPod</label>
+        <label style="display:flex;align-items:center;gap:0.5rem"><input type="checkbox" name="enable_directory" value="1" {{if index .KutPod "enable_directory"}}checked{{end}}> Activar directorio público de podcasts</label>
+      </div>
+      <button class="btn btn-primary" type="submit">Guardar configuración</button>
+    </form>
+  </div>
+</div>
+
+{{else if eq .PluginID "fediverse-repost"}}
+<div class="card" style="margin-bottom:1.25rem">
+  <div class="card-body" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem">
+    <div>
+      <div style="font-weight:700;font-size:1rem">Estado de Republicación</div>
+      <div style="font-size:0.85rem;color:var(--text2)">Reglas activas programadas: <strong>{{len .FRRules}}</strong></div>
+    </div>
+    <form method="post" style="margin:0">
+      <input type="hidden" name="fr_action" value="run_now">
+      <button class="btn btn-secondary" type="submit">&#9654; Ejecutar cola ahora</button>
+    </form>
+  </div>
+</div>
+<div class="card" style="margin-bottom:1.25rem">
+  <div class="card-header"><span class="card-title">Nueva regla de republicación</span></div>
+  <div class="card-body">
+    <form method="post" class="grid-2">
+      <input type="hidden" name="fr_action" value="add_rule">
+      <div class="field"><label>Nombre de la regla</label><input type="text" name="name" required placeholder="Ej: Artículos clásicos"></div>
+      <div class="field"><label>Cantidad</label><input type="number" name="quantity" value="1" min="1"></div>
+      <div class="field"><label>Periodo</label><select name="period">
+          <option value="day">Día</option>
+          <option value="week">Semana</option>
+        </select></div>
+      <div class="field" style="display:flex;align-items:flex-end"><button class="btn btn-primary" type="submit">Añadir regla</button></div>
+    </form>
+  </div>
+</div>
+<div class="card">
+  <div class="card-header"><span class="card-title">Reglas configuradas</span></div>
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Nombre</th>
+        <th>Frecuencia</th>
+        <th>Acción</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .FRRules}}
+      <tr>
+        <td>{{.name}}</td>
+        <td>{{.quantity}} / {{.period}}</td>
+        <td>
+          <form method="post" style="margin:0"><input type="hidden" name="fr_action" value="delete_rule"><input type="hidden" name="rule_id" value="{{.id}}"><button class="btn btn-danger btn-sm" type="submit">Eliminar</button></form>
+        </td>
+      </tr>
+      {{else}}
+      <tr><td colspan="3" style="text-align:center;color:var(--text3)">No hay reglas configuradas todavía.</td></tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+
+{{else if eq .PluginID "umami"}}
+<div class="card">
+  <div class="card-header" style="display:flex;align-items:center;justify-content:space-between">
+    <span class="card-title">Analítica Privada con Umami</span>
+    {{if index .Umami "enabled"}}
+      <span class="badge badge-success">Activo</span>
+    {{else if index .Umami "website_id"}}
+      <span class="badge badge-warning">Desactivado</span>
+    {{else}}
+      <span class="badge">Sin configurar</span>
+    {{end}}
+  </div>
+  <div class="card-body">
+    <form method="post">
+      <div style="margin-bottom:1.25rem">
+        <label style="display:flex;align-items:center;gap:0.5rem;font-weight:600">
+          <input type="checkbox" name="enabled" value="1" {{if index .Umami "enabled"}}checked{{end}}> Activar script de Umami en el sitio público
+        </label>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label>URL del Script (script.js)</label>
+          <input type="url" name="script_url" value="{{index .Umami "script_url"}}" placeholder="https://analytics.tudominio.com/script.js">
+        </div>
+        <div class="field">
+          <label>Website ID</label>
+          <input type="text" name="website_id" value="{{index .Umami "website_id"}}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
+        </div>
+      </div>
+      <button class="btn btn-primary" type="submit">Guardar configuración</button>
+    </form>
+  </div>
+</div>
+
+{{else if eq .PluginID "fediverse-account"}}
+<div class="card">
+  <div class="card-header"><span class="card-title">Cuenta Fediverso (Mastodon / KutSocial)</span></div>
+  <div class="card-body">
+    <form method="post">
+      <div class="grid-2">
+        <div class="field">
+          <label>URL de la Instancia</label>
+          <input type="url" name="instance_url" value="{{index .FedAccount "instance_url"}}" placeholder="https://mastodon.social">
+        </div>
+        <div class="field">
+          <label>Access Token</label>
+          <input type="password" name="access_token" value="{{index .FedAccount "access_token"}}" placeholder="Token de aplicación">
+        </div>
+        <div class="field">
+          <label>Visibilidad por defecto</label>
+          <select name="visibility">
+            <option value="public" {{if eq (index .FedAccount "visibility") "public"}}selected{{end}}>Público (public)</option>
+            <option value="unlisted" {{if eq (index .FedAccount "visibility") "unlisted"}}selected{{end}}>Sin listar (unlisted)</option>
+            <option value="private" {{if eq (index .FedAccount "visibility") "private"}}selected{{end}}>Solo seguidores (private)</option>
+          </select>
+        </div>
+      </div>
+      <div style="margin:1rem 0 1.25rem">
+        <label style="display:flex;align-items:center;gap:0.5rem">
+          <input type="checkbox" name="auto_publish" value="1" {{if index .FedAccount "auto_publish"}}checked{{end}}> Publicar automáticamente al guardar artículo como publicado
+        </label>
+      </div>
+      <button class="btn btn-primary" type="submit">Guardar cuenta</button>
+    </form>
+  </div>
+</div>
+
+{{else if eq .PluginID "series"}}
+<div class="grid-2" style="margin-bottom:1.25rem">
+  <div class="card"><div class="card-body"><div style="font-size:0.8rem;color:var(--text3)">SERIES TOTALES</div><div style="font-size:1.75rem;font-weight:700">{{len .Series}}</div></div></div>
+  <div class="card"><div class="card-body"><div style="font-size:0.8rem;color:var(--text3)">URL PÚBLICA</div><div style="font-size:1rem;font-weight:600;margin-top:0.4rem"><code>/series/{slug}</code></div></div></div>
+</div>
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header"><span class="card-title">Nueva serie</span></div>
+    <div class="card-body">
+      <form method="post">
+        <input type="hidden" name="ser_op" value="create">
+        <div class="field"><label>Nombre de la serie</label><input type="text" name="name" required placeholder="Ej: Curso de Go desde cero"></div>
+        <div class="field"><label>Descripción</label><textarea name="description" rows="3" placeholder="Descripción breve de la colección..."></textarea></div>
+        <button class="btn btn-primary" type="submit">Crear serie</button>
+      </form>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header"><span class="card-title">Colecciones y Series</span></div>
+    <table class="table">
+      <thead><tr><th>Nombre</th><th>Slug</th><th>Acción</th></tr></thead>
+      <tbody>
+        {{range .Series}}
+        <tr>
+          <td><strong>{{.name}}</strong><div style="font-size:0.8rem;color:var(--text3)">{{.description}}</div></td>
+          <td><code>{{.slug}}</code></td>
+          <td>
+            <form method="post" style="margin:0">
+              <input type="hidden" name="ser_op" value="delete">
+              <input type="hidden" name="target_slug" value="{{.slug}}">
+              <button class="btn btn-danger btn-sm" type="submit">Eliminar</button>
+            </form>
+          </td>
+        </tr>
+        {{else}}
+        <tr><td colspan="3" style="text-align:center;color:var(--text3)">No hay series creadas todavía.</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{{else if eq .PluginID "secciones"}}
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header"><span class="card-title">Nueva sección</span></div>
+    <div class="card-body">
+      <form method="post">
+        <input type="hidden" name="sec_op" value="create">
+        <div class="field"><label>Nombre de la sección</label><input type="text" name="name" required placeholder="Ej: Tutoriales"></div>
+        <div class="field"><label>Slug (opcional)</label><input type="text" name="slug" placeholder="tutoriales"></div>
+        <div class="field"><label>Descripción</label><textarea name="description" rows="3"></textarea></div>
+        <button class="btn btn-primary" type="submit">Crear sección</button>
+      </form>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header"><span class="card-title">Secciones configuradas</span></div>
+    <table class="table">
+      <thead><tr><th>Sección</th><th>Ruta</th><th>Acción</th></tr></thead>
+      <tbody>
+        {{range .Secciones}}
+        <tr>
+          <td><strong>{{.name}}</strong><div style="font-size:0.8rem;color:var(--text3)">{{.description}}</div></td>
+          <td><code>/section/{{.slug}}</code></td>
+          <td>
+            <form method="post" style="margin:0">
+              <input type="hidden" name="sec_op" value="delete">
+              <input type="hidden" name="target_slug" value="{{.slug}}">
+              <button class="btn btn-danger btn-sm" type="submit">Eliminar</button>
+            </form>
+          </td>
+        </tr>
+        {{else}}
+        <tr><td colspan="3" style="text-align:center;color:var(--text3)">No hay secciones creadas todavía.</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{{else if eq .PluginID "media-folders"}}
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header"><span class="card-title">Nueva carpeta multimedia</span></div>
+    <div class="card-body">
+      <form method="post">
+        <div class="field"><label>Nombre de la carpeta</label><input type="text" name="folder_name" required placeholder="Ej: Portadas 2026"></div>
+        <button class="btn btn-primary" type="submit">Crear carpeta</button>
+      </form>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header"><span class="card-title">Carpetas existentes ({{len .MediaFolders}})</span></div>
+    <table class="table">
+      <thead><tr><th>Nombre</th><th>ID</th></tr></thead>
+      <tbody>
+        {{range .MediaFolders}}
+        <tr><td><strong>{{.name}}</strong></td><td><code>{{.id}}</code></td></tr>
+        {{else}}
+        <tr><td colspan="2" style="text-align:center;color:var(--text3)">No hay carpetas creadas todavía.</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{{else if eq .PluginID "newsletter"}}
+<div class="card">
+  <div class="card-header"><span class="card-title">Configuración SMTP de Newsletter</span></div>
+  <div class="card-body">
+    <form method="post">
+      <div class="grid-2">
+        <div class="field"><label>Servidor SMTP</label><input type="text" name="smtp_host" placeholder="smtp.ejemplo.com"></div>
+        <div class="field"><label>Puerto</label><input type="text" name="smtp_port" value="587"></div>
+        <div class="field"><label>Usuario SMTP</label><input type="text" name="smtp_user"></div>
+        <div class="field"><label>Contraseña SMTP</label><input type="password" name="smtp_pass"></div>
+        <div class="field"><label>Email remitente</label><input type="email" name="smtp_from_email"></div>
+        <div class="field"><label>Nombre remitente</label><input type="text" name="smtp_from_name" value="{{.SiteTitle}}"></div>
+      </div>
+      <div style="display:flex;gap:0.75rem">
+        <button class="btn btn-primary" type="submit">Guardar SMTP</button>
+        <a href="/admin/newsletter.php" class="btn btn-secondary">Ir a Suscriptores y Campañas</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+{{else}}
+<div class="card">
+  <div class="card-header"><span class="card-title">Configuración de {{.PluginID}}</span></div>
+  <div class="card-body">
+    <p style="color:var(--text2)">El plugin <strong>{{.PluginID}}</strong> está activo.</p>
+  </div>
+</div>
+{{end}}
+{{template "admin_bottom" .}}

@@ -1,0 +1,354 @@
+{{template "admin_top" .}}
+<link rel="stylesheet" href="/static/editor.css?v=2">
+<link rel="stylesheet" href="/static/editor_desk.css?v=2">
+<script src="/static/prosemirror-bundle.min.js"></script>
+
+{{if .Saved}}<div class="alert alert-success">✓ {{tr .AdminLang "editor_saved"}}</div>{{end}}
+
+<form id="editor-form" method="POST"
+  action="/admin/editor.php?type={{.ContentType}}{{if .Item.Slug}}&slug={{.Item.Slug}}{{end}}">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="original_slug" value="{{.Item.Slug}}">
+  <input type="hidden" name="content" id="content-input" value="{{.InitialHTML}}">
+  <input type="hidden" name="content_format" id="content-format-input" value="{{.ContentFormat}}">
+
+  <div class="desk-layout">
+    <div class="desk-main">
+      <div class="desk-sheet">
+        <div class="desk-chrome">
+          <div class="desk-chrome-left">
+            <a href="/admin/{{.ContentType}}.php" class="desk-chrome-back">← {{if eq .ContentType "pages"}}{{tr .AdminLang "nav_pages"}}{{else}}{{tr .AdminLang "nav_articles"}}{{end}}</a>
+            <span class="sheet-status-pill {{if eq .Item.Status "published"}}pub{{else if eq .Item.Status "scheduled"}}scheduled{{else}}draft{{end}}" id="desk-status-pill">
+              {{if eq .Item.Status "published"}}{{tr .AdminLang "status_published"}}{{else if eq .Item.Status "scheduled"}}{{tr .AdminLang "status_scheduled"}}{{else}}{{tr .AdminLang "status_draft"}}{{end}}
+            </span>
+            <span class="desk-metrics" id="desk-metrics">0 palabras · 1 min de lectura</span>
+          </div>
+          <div class="desk-chrome-right">
+            <div class="editor-mode-switcher" role="group" aria-label="Modo de edición">
+              <button type="button" class="mode-btn active" id="btn-mode-wysiwyg" data-mode="wysiwyg"
+                onclick="switchEditorMode('wysiwyg')">WYSIWYG</button>
+              <button type="button" class="mode-btn" id="btn-mode-raw" data-mode="raw"
+                onclick="switchEditorMode('raw')">RAW</button>
+              <button type="button" class="mode-btn" id="btn-mode-markdown" data-mode="markdown"
+                onclick="switchEditorMode('markdown')">Markdown</button>
+            </div>
+            {{if and .Item.Slug (eq .Item.Status "published")}}
+              <a href="/{{if eq .ContentType "pages"}}page{{else}}article{{end}}/{{.Item.Slug}}" target="_blank" class="btn btn-secondary btn-sm">{{tr .AdminLang "editor_view_live"}}</a>
+            {{end}}
+            <button type="button" class="btn btn-secondary btn-sm" id="preview-btn">{{if eq .AdminLang "en"}}Preview{{else}}Vista previa{{end}}</button>
+            <button type="submit" form="editor-form" class="btn btn-primary btn-sm" id="publish-btn">{{if eq .AdminLang "en"}}Save{{else}}Guardar{{end}}</button>
+          </div>
+        </div>
+
+        <div class="desk-title-wrap">
+          <input type="text" name="title" id="post-title" class="desk-title-input" value="{{.Item.Title}}"
+            placeholder="{{if eq .ContentType " pages"}}Título de la página...{{else}}Título del artículo...{{end}}"
+            required autocomplete="off">
+        </div>
+
+        <div id="find-replace-bar" class="writing-find-bar" style="display:none;">
+          <input type="text" id="find-input" placeholder="Buscar...">
+          <span id="find-counter">0/0</span>
+          <button type="button" id="find-prev-btn" title="Anterior">▲</button>
+          <button type="button" id="find-next-btn" title="Siguiente">▼</button>
+          <button type="button" id="find-toggle-replace" title="Reemplazar">⇄</button>
+          <button type="button" id="find-close-btn" title="Cerrar">✕</button>
+          <div id="replace-row" style="display:none;width:100%;margin-top:0.4rem;gap:0.4rem">
+            <input type="text" id="replace-input" placeholder="Reemplazar con...">
+            <button type="button" id="replace-one-btn" class="btn btn-secondary btn-sm">Reemplazar</button>
+            <button type="button" id="replace-all-btn" class="btn btn-secondary btn-sm">Todos</button>
+          </div>
+        </div>
+
+        <div class="desk-canvas-wrap">
+          <div id="bubble-menu" class="writing-bubble-menu" style="display:none;">
+            <button type="button" class="bubble-btn" data-cmd="bold" title="Negrita"><b>B</b></button>
+            <button type="button" class="bubble-btn" data-cmd="italic" title="Cursiva"><i>I</i></button>
+            <button type="button" class="bubble-btn" data-cmd="underline" title="Subrayado"><u>U</u></button>
+            <button type="button" class="bubble-btn" data-cmd="strikeThrough" title="Tachado"><s>S</s></button>
+            <button type="button" class="bubble-btn" data-cmd="highlight" title="Resaltar">H</button>
+            <button type="button" class="bubble-btn" data-cmd="code" title="Código">&lt;/&gt;</button>
+            <button type="button" class="bubble-btn" data-cmd="align-left" title="Izquierda">◧</button>
+            <button type="button" class="bubble-btn" data-cmd="align-center" title="Centro">◫</button>
+            <button type="button" class="bubble-btn" data-cmd="align-right" title="Derecha">◨</button>
+            <button type="button" class="bubble-btn" data-cmd="link" title="Enlace">🔗</button>
+            <button type="button" class="bubble-btn" data-cmd="gallery" title="Galería">🖼️</button>
+          </div>
+
+          <div id="image-bubble-menu" class="writing-bubble-menu image-align-toolbar" style="display:none;">
+            <button type="button" class="img-tb-btn" data-img-align="left">Izq</button>
+            <button type="button" class="img-tb-btn" data-img-align="center">Centro</button>
+            <button type="button" class="img-tb-btn" data-img-align="right">Der</button>
+            <button type="button" class="img-tb-btn" data-img-align="full">Ancho</button>
+            <button type="button" class="img-size-btn" data-size="25%">25%</button>
+            <button type="button" class="img-size-btn" data-size="50%">50%</button>
+            <button type="button" class="img-size-btn" data-size="75%">75%</button>
+            <button type="button" class="img-size-btn" data-size="100%">100%</button>
+            <button type="button" id="img-btn-custom-size">px</button>
+            <button type="button" id="img-btn-alt">ALT</button>
+            <button type="button" id="img-btn-link">🔗</button>
+            <button type="button" id="img-btn-delete" style="color:var(--red)">🗑️</button>
+          </div>
+
+          <div id="slash-menu" class="writing-slash-menu" style="display:none;">
+            <div class="slash-items">
+              <div class="slash-item" data-cmd="h2"><span>H2</span> Título 2</div>
+              <div class="slash-item" data-cmd="h3"><span>H3</span> Título 3</div>
+              <div class="slash-item" data-cmd="quote"><span>“</span> Cita</div>
+              <div class="slash-item" data-cmd="callout"><span>💡</span> Callout</div>
+              <div class="slash-item" data-cmd="code"><span>&lt;/&gt;</span> Bloque de código</div>
+              <div class="slash-item" data-cmd="ul"><span>•</span> Lista con viñetas</div>
+              <div class="slash-item" data-cmd="ol"><span>1.</span> Lista numerada</div>
+              <div class="slash-item" data-cmd="image"><span>🖼️</span> Imagen</div>
+              <div class="slash-item" data-cmd="gallery"><span>▦</span> Galería</div>
+              <div class="slash-item" data-cmd="audio"><span>🎵</span> Audio</div>
+              <div class="slash-item" data-cmd="video"><span>🎬</span> Vídeo / YouTube</div>
+              <div class="slash-item" data-cmd="hr"><span>―</span> Separador</div>
+            </div>
+          </div>
+
+          <div id="prosemirror-mount" class="desk-prosemirror-mount"></div>
+          <div id="editor" class="prose-editor" contenteditable="true" style="display:none;"></div>
+          <textarea id="raw-editor" class="desk-raw-editor" style="display:none;"></textarea>
+          <textarea id="markdown-editor" class="desk-raw-editor desk-markdown-editor" style="display:none;"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <aside class="editor-sidebar editor-sidebar-sheet">
+      <div class="sheet-head">
+        <span>{{if eq .AdminLang "en"}}Properties{{else}}Propiedades{{end}}</span>
+        <span class="sheet-status-pill {{if eq .Item.Status "published"}}pub{{else if eq .Item.Status "scheduled"}}scheduled{{else}}draft{{end}}" id="sheet-header-pill">
+          {{if eq .Item.Status "published"}}{{tr .AdminLang "status_published"}}{{else if eq .Item.Status "scheduled"}}{{tr .AdminLang "status_scheduled"}}{{else}}{{tr .AdminLang "status_draft"}}{{end}}
+        </span>
+      </div>
+
+      <div class="sheet-group">
+        <label class="sheet-label">{{tr .AdminLang "panel_status"}}</label>
+        <div class="sheet-segmented">
+          <label class="sheet-seg-item {{if or (eq .Item.Status " draft") (not .Item.Status)}}active{{end}}">
+            <input type="radio" name="status_radio" value="draft" class="sheet-seg-radio" {{if or (eq
+              .Item.Status "draft" ) (not .Item.Status)}}checked{{end}}>
+            <span class="sheet-dot draft"></span>
+            <span>{{tr .AdminLang "status_draft"}}</span>
+          </label>
+          <label class="sheet-seg-item {{if eq .Item.Status " scheduled"}}active{{end}}">
+            <input type="radio" name="status_radio" value="scheduled" class="sheet-seg-radio" {{if eq
+              .Item.Status "scheduled" }}checked{{end}}>
+            <span class="sheet-dot scheduled"></span>
+            <span>{{tr .AdminLang "status_scheduled"}}</span>
+          </label>
+          <label class="sheet-seg-item {{if eq .Item.Status " published"}}active{{end}}">
+            <input type="radio" name="status_radio" value="published" class="sheet-seg-radio" {{if eq
+              .Item.Status "published" }}checked{{end}}>
+            <span class="sheet-dot pub"></span>
+            <span>{{tr .AdminLang "status_published"}}</span>
+          </label>
+        </div>
+        <input type="hidden" name="status" id="status-select"
+          value="{{if .Item.Status}}{{.Item.Status}}{{else}}draft{{end}}">
+      </div>
+
+      <div class="sheet-group">
+        <div class="sheet-label-split"
+          style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <label class="sheet-label" for="post-created-at" style="margin-bottom:0">{{if eq .AdminLang "en"}}Publish Date{{else}}Fecha de publicación{{end}}</label>
+          <button type="button" id="btn-set-now" class="sheet-now-btn" style="background:none;border:none;color:var(--accent);font-size:0.75rem;cursor:pointer;padding:0;font-weight:600">{{if eq .AdminLang "en"}}Now{{else}}Ahora{{end}}</button>
+        </div>
+        <input type="datetime-local" name="created_at" id="post-created-at" value="{{.CreatedAtLocal}}"
+          style="width:100%;padding:0.5rem 0.75rem;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-size:0.88rem;outline:none">
+        <div class="sheet-hint" id="date-hint">Modifica la fecha para retroceder la publicación o fijar una fecha futura
+          para programarla.</div>
+      </div>
+
+      <div class="sheet-group">
+        <div class="sheet-label">{{tr .AdminLang "panel_slug"}}</div>
+        <div class="sheet-field-prefix">
+          <span class="sheet-prefix-text">/{{if eq .ContentType "pages"}}page{{else}}article{{end}}/</span>
+          <input type="text" name="custom_slug" id="custom-slug" value="{{.Item.Slug}}" placeholder="{{tr .AdminLang "panel_slug"}}">
+        </div>
+        <div class="sheet-hint">{{tr .AdminLang "panel_slug_hint"}}</div>
+      </div>
+
+      <div class="sheet-group">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.4rem">
+          <span class="sheet-label" style="margin:0">{{tr .AdminLang "panel_excerpt"}}</span>
+          <span class="sheet-count" id="excerpt-counter">0/200</span>
+        </div>
+        <textarea name="excerpt" id="post-excerpt" rows="3" maxlength="200" placeholder="{{tr .AdminLang "panel_excerpt_ph"}}">{{.Item.Excerpt}}</textarea>
+      </div>
+
+      {{if eq .ContentType "articles"}}
+      <div class="sheet-group">
+        <div class="sheet-label">{{tr .AdminLang "panel_categories"}}</div>
+        <div class="tag-input-wrap" id="cat-wrap">
+          <div class="tag-chips" id="cat-chips"></div>
+          <input type="text" id="cat-input" placeholder="{{tr .AdminLang "panel_cat_ph"}}">
+          <input type="hidden" name="categories" id="cat-hidden" value="{{joinCSV .Item.Categories}}">
+        </div>
+        {{if .AllCategories}}
+        <div class="tag-suggestions" id="cat-suggestions">
+          {{range .AllCategories}}<span class="tag-sug" data-target="cat" data-val="{{.Name}}">+ {{.Name}}</span>{{end}}
+        </div>
+        {{end}}
+      </div>
+
+      <div class="sheet-group">
+        <div class="sheet-label">{{tr .AdminLang "panel_tags"}}</div>
+        <div class="tag-input-wrap" id="tag-wrap">
+          <div class="tag-chips" id="tag-chips"></div>
+          <input type="text" id="tag-input" placeholder="{{tr .AdminLang "panel_tag_ph"}}">
+          <input type="hidden" name="tags" id="tag-hidden" value="{{joinCSV .Item.Tags}}">
+        </div>
+        <div id="tag-dropdown" class="tag-dropdown">
+          <div id="tag-dropdown-list"></div>
+        </div>
+        <div id="all-tags-data" style="display:none">{{range .AllTags}}<span>{{.Name}}</span>{{end}}</div>
+        {{if .QuickTags}}
+        <div class="tag-suggestions" id="tag-quick-suggestions">
+          {{range .QuickTags}}<span class="tag-sug tag-quick-sug" data-val="{{.Name}}">+ {{.Name}}</span>{{end}}
+        </div>
+        {{end}}
+      </div>
+      {{end}}
+
+      <div class="sheet-group">
+        <div class="sheet-label">{{tr .AdminLang "panel_featured"}}</div>
+        <div class="sheet-picture-slot">
+          <div id="featured-preview" class="sheet-picture-frame"
+            style="{{if not .Item.FeaturedImage}}display:none;{{end}}">
+            <img id="featured-img" class="sheet-picture-img" src="{{.Item.FeaturedImage}}" alt="">
+          </div>
+          <div id="featured-empty-slot" class="sheet-picture-empty"
+            style="{{if .Item.FeaturedImage}}display:none;{{end}}" onclick="openFeaturedImagePicker()">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <circle cx="8.5" cy="8.5" r="1.5" />
+              <polyline points="21 15 16 10 5 21" />
+            </svg>
+            <span>{{if eq .AdminLang "en"}}No image selected{{else}}Sin imagen seleccionada{{end}}</span>
+          </div>
+          <div class="sheet-picture-actions">
+            <label class="btn btn-secondary btn-sm" style="cursor:pointer">
+              <span>{{if eq .AdminLang "en"}}Choose file{{else}}Elegir archivo{{end}}</span>
+              <input type="file" id="feat-upload" accept="image/*" style="display:none">
+            </label>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="openFeaturedImagePicker()">{{if eq .AdminLang "en"}}Library{{else}}Biblioteca{{end}}</button>
+            <button type="button" class="btn btn-danger btn-sm" id="feat-drop-btn" style="{{if not .Item.FeaturedImage}}display:none;{{end}}">{{if eq .AdminLang "en"}}Remove{{else}}Quitar{{end}}</button>
+          </div>
+          <input type="text" name="featured_image" id="featured_image_input" value="{{.Item.FeaturedImage}}" placeholder="{{tr .AdminLang "panel_featured_or"}}: {{tr .AdminLang "panel_featured_ph"}}" style="font-size:0.82rem;">
+          <div id="feat-upload-progress" style="display:none;font-size:0.78rem;color:var(--muted);margin-top:0.35rem">...</div>
+        </div>
+      </div>
+
+      <div class="sheet-group">
+        <div class="sheet-label">{{tr .AdminLang "panel_mastodon"}}</div>
+        <input type="text" name="mastodon_url" value="{{.Item.MastodonURL}}" placeholder="{{tr .AdminLang "panel_mastodon_ph"}}">
+        <div class="sheet-hint">{{tr .AdminLang "panel_mastodon_hint"}}</div>
+      </div>
+
+      {{if .Item.Slug}}
+      <div class="sheet-group" style="border-top:1px solid var(--border);padding-top:1rem">
+        <a href="/admin/delete.php?type={{.ContentType}}&slug={{.Item.Slug}}&csrf={{.CSRF}}" class="btn btn-danger btn-sm" style="width:100%" onclick="return confirm('¿Mover a la papelera?')">{{if eq .ContentType "pages"}}{{tr .AdminLang "panel_delete_page"}}{{else}}{{tr .AdminLang "panel_delete_article"}}{{end}}</a>
+      </div>
+      {{end}}
+    </aside>
+  </div>
+</form>
+
+<input type="file" id="editor-image-upload" accept="image/*" multiple style="display:none">
+
+<!-- Image Insert Modal -->
+<div id="image-insert-modal" class="image-modal-backdrop" style="display:none;">
+  <div class="image-modal-card">
+    <div class="image-modal-head">
+      <span>Insertar imagen</span>
+      <button type="button" class="modal-close" onclick="closeImageInsertModal()">✕</button>
+    </div>
+    <div class="image-modal-nav">
+      <button type="button" id="tab-btn-upload" class="active" onclick="switchImgTab('upload')">Subir</button>
+      <button type="button" id="tab-btn-library" onclick="switchImgTab('library')">Biblioteca</button>
+      <button type="button" id="tab-btn-url" onclick="switchImgTab('url')">Desde URL</button>
+    </div>
+    <div class="image-modal-body">
+      <div id="img-panel-upload">
+        <div id="img-dropzone" class="img-dropzone" onclick="document.getElementById('img-file-input').click()">
+          Haz clic o arrastra una imagen aquí
+          <input type="file" id="img-file-input" accept="image/*" style="display:none">
+        </div>
+        <div class="form-group" style="margin-top:0.75rem"><label class="form-label">Texto ALT</label><input type="text"
+            id="img-upload-alt"></div>
+        <button type="button" id="img-upload-submit-btn" class="btn btn-primary">Insertar imagen</button>
+      </div>
+      <div id="img-panel-library" style="display:none;">
+        <input type="search" id="img-lib-search" placeholder="Buscar en biblioteca..." style="margin-bottom:0.75rem">
+        <div id="img-lib-grid" class="img-lib-grid"></div>
+        <div class="form-group" style="margin-top:0.75rem"><label class="form-label">Texto ALT</label><input type="text"
+            id="img-lib-alt"></div>
+        <button type="button" id="img-lib-submit-btn" class="btn btn-primary">Insertar seleccionada</button>
+      </div>
+      <div id="img-panel-url" style="display:none;">
+        <div class="form-group"><label class="form-label">URL de la imagen</label><input type="url" id="img-url-input"
+            placeholder="https://..."></div>
+        <div id="img-url-preview-wrap" style="display:none;margin-bottom:0.75rem"><img id="img-url-preview"
+            style="max-height:160px;border-radius:6px"></div>
+        <div class="form-group"><label class="form-label">Texto ALT</label><input type="text" id="img-url-alt"></div>
+        <button type="button" id="img-url-submit-btn" class="btn btn-primary">Insertar URL</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Gallery Builder Modal -->
+<div id="gallery-builder-modal" class="image-modal-backdrop" style="display:none;">
+  <div class="image-modal-card">
+    <div class="image-modal-head">
+      <span>Constructor de galería</span>
+      <button type="button" class="modal-close" onclick="closeGalleryBuilderModal()">✕</button>
+    </div>
+    <div class="image-modal-body">
+      <div style="display:flex;gap:0.5rem;margin-bottom:0.75rem;flex-wrap:wrap">
+        <button type="button" id="gallery-layout-grid-btn" class="btn btn-primary btn-sm">Cuadrícula</button>
+        <button type="button" id="gallery-layout-carousel-btn" class="btn btn-secondary btn-sm">Carrusel</button>
+        <select id="gallery-columns-select" style="width:auto">
+          <option value="2">2 cols</option>
+          <option value="3" selected>3 cols</option>
+          <option value="4">4 cols</option>
+        </select>
+        <label class="btn btn-secondary btn-sm" style="cursor:pointer;margin:0">+ Subir fotos<input type="file"
+            id="gallery-multi-upload-input" accept="image/*" multiple style="display:none"></label>
+      </div>
+      <div id="gallery-items-count" style="font-size:0.82rem;color:var(--muted);margin-bottom:0.5rem">0 imágenes</div>
+      <div id="gallery-upload-progress" style="display:none;font-size:0.82rem;color:var(--accent)">Subiendo...</div>
+      <div id="gallery-items-container"
+        style="display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:0.5rem;margin-bottom:1rem">
+      </div>
+      <button type="button" id="gallery-submit-btn" class="btn btn-primary">Insertar galería</button>
+    </div>
+  </div>
+</div>
+
+<div class="focus-exit-hint"><button type="button" class="focus-exit-btn"
+    onclick="window.toggleFocus && window.toggleFocus()">Salir de modo enfoque (Esc)</button></div>
+<div id="floating-buttons-container" class="floating-buttons-container">
+  <button type="button" id="floating-focus-btn" class="floating-focus-btn" title="Modo enfoque">⛶</button>
+  <button type="button" id="floating-preview-btn" class="floating-preview-btn">Vista previa</button>
+  <button type="button" id="floating-publish-btn" class="floating-publish-btn"><span
+      id="floating-publish-label">Guardar</span></button>
+</div>
+
+<script>
+  window.KUTBLOG_EDITOR = {
+    isNew: {{.IsNew }},
+  type: { {.ContentType } },
+  slug: { {.Item.Slug } },
+  baseUrl: { {.BaseURL } },
+  csrf: { {.CSRF } },
+  kutpodUrl: "",
+    contentFormat: { {.ContentFormat } },
+  initialHtml: { {.InitialHTML } },
+  initialMarkdown: { {.InitialMarkdown } }
+};
+</script>
+<script src="/static/editor_desk.js"></script>
+{{template "admin_bottom" .}}

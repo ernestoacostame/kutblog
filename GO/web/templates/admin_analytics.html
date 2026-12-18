@@ -1,0 +1,154 @@
+{{template "admin_top" .}}
+<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.75rem;margin-bottom:1.25rem">
+  <div style="display:flex;gap:0.4rem;flex-wrap:wrap">
+    <a href="/admin/analytics.php?range=today" class="btn btn-sm {{if eq .Range "today"}}btn-primary{{else}}btn-secondary{{end}}">Hoy</a>
+    <a href="/admin/analytics.php?range=7d" class="btn btn-sm {{if eq .Range "7d"}}btn-primary{{else}}btn-secondary{{end}}">7 días</a>
+    <a href="/admin/analytics.php?range=30d" class="btn btn-sm {{if eq .Range "30d"}}btn-primary{{else}}btn-secondary{{end}}">30 días</a>
+    <a href="/admin/analytics.php?range=all" class="btn btn-sm {{if eq .Range "all"}}btn-primary{{else}}btn-secondary{{end}}">Histórico</a>
+    {{if .DateFilter}}
+      <a href="/admin/analytics.php?range={{.Range}}" class="btn btn-danger btn-sm">× Viendo solo {{.DateFilter}} (ver todo)</a>
+    {{end}}
+  </div>
+</div>
+
+<div class="alert" style="background:rgba(var(--accent-rgb),0.08);border:1px solid rgba(var(--accent-rgb),0.25);color:var(--text2);font-size:0.86rem">
+  <span>🛡️ <strong>Analíticas Privadas Nativas:</strong> Sin cookies de rastreo, sin scripts de terceros y sin almacenar direcciones IP.</span>
+</div>
+
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-label">Vistas de Página</div>
+    <div class="stat-value accent">{{.TotalViews}}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Lectores Únicos</div>
+    <div class="stat-value" style="color:var(--green)">{{.Uniques}}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Retención Media (Scroll)</div>
+    <div class="stat-value">{{.AvgScroll}}%</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Tiempo Activo Medio</div>
+    <div class="stat-value">{{.AvgDwell}}</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">Tendencia de Tráfico</span>
+    <span style="font-size:0.8rem;color:var(--muted)">Haz clic en una barra para filtrar por día</span>
+  </div>
+  <div class="card-body">
+    {{if not .Bars}}
+      <div style="text-align:center;color:var(--muted);padding:2rem">Sin datos de tráfico en este periodo.</div>
+    {{else}}
+    <div style="display:flex;align-items:flex-end;gap:6px;height:180px;padding-top:1rem;overflow-x:auto">
+      {{range .Bars}}
+      <a href="/admin/analytics.php?range={{$.Range}}&date={{.Day}}" title="{{.Day}}: {{.Views}} vistas, {{.Uniques}} únicos" style="flex:1;min-width:24px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;text-decoration:none;gap:4px">
+        <div style="width:100%;display:flex;align-items:flex-end;justify-content:center;gap:2px;height:140px">
+          <div style="width:45%;height:{{.HeightPct}}%;min-height:4px;background:var(--accent);border-radius:3px 3px 0 0"></div>
+          <div style="width:45%;height:{{.UniquePct}}%;min-height:4px;background:var(--green);border-radius:3px 3px 0 0"></div>
+        </div>
+        <span style="font-size:0.68rem;color:var(--muted)">{{.Label}}</span>
+      </a>
+      {{end}}
+    </div>
+    {{end}}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header"><span class="card-title">Artículos y Páginas Visitadas</span></div>
+  {{if not .TopPaths}}
+    <div class="card-body" style="color:var(--muted);text-align:center;padding:2rem">Sin visitas registradas aún.</div>
+  {{else}}
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Contenido</th>
+        <th>Vistas</th>
+        <th>Únicos</th>
+        <th>Tiempo</th>
+        <th>Scroll</th>
+        <th>Última visita</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .TopPaths}}
+      <tr>
+        <td>
+          <span class="badge badge-gray" style="margin-right:0.4rem">{{.Kind}}</span>
+          <a href="{{.Path}}" target="_blank" style="font-weight:600">{{.Title}} ↗</a>
+          <div style="font-family:var(--font-mono);font-size:0.76rem;color:var(--muted)">{{.Path}}</div>
+        </td>
+        <td><strong>{{.Views}}</strong></td>
+        <td>{{.Uniques}}</td>
+        <td style="color:var(--muted)">{{.AvgDwell}}</td>
+        <td style="color:var(--muted)">{{.AvgScroll}}%</td>
+        <td style="color:var(--muted);font-size:0.84rem">{{.LastSeen}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{end}}
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header"><span class="card-title">Fuentes de Tráfico</span></div>
+    <table class="table">
+      <thead><tr><th>Origen</th><th style="text-align:right">Visitas</th></tr></thead>
+      <tbody>
+        {{range .Referrers}}
+        <tr><td>{{.Key}}</td><td style="text-align:right"><strong>{{.Count}}</strong></td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
+    <div class="card-header"><span class="card-title">Dispositivos y Navegadores</span></div>
+    <div class="card-body">
+      <div style="display:flex;height:12px;border-radius:999px;overflow:hidden;background:var(--surface2);margin-bottom:0.75rem">
+        <div style="width:{{.DeskPct}}%;background:var(--accent)"></div>
+        <div style="width:{{.MobPct}}%;background:var(--green)"></div>
+        <div style="width:{{.TabPct}}%;background:var(--yellow)"></div>
+      </div>
+      <div style="display:flex;gap:1rem;font-size:0.84rem;margin-bottom:1.25rem;flex-wrap:wrap">
+        <span>🖥️ Desktop: <strong>{{.DeskPct}}%</strong> ({{.DeskCount}})</span>
+        <span>📱 Mobile: <strong>{{.MobPct}}%</strong> ({{.MobCount}})</span>
+        <span>📟 Tablet: <strong>{{.TabPct}}%</strong> ({{.TabCount}})</span>
+      </div>
+      <div style="margin-bottom:0.85rem">
+        <div style="font-size:0.78rem;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:0.4rem">Navegadores</div>
+        <div style="display:flex;gap:0.4rem;flex-wrap:wrap">
+          {{range .Browsers}}<span class="badge badge-gray">{{.Key}}: {{.Count}}</span>{{end}}
+        </div>
+      </div>
+      <div>
+        <div style="font-size:0.78rem;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:0.4rem">Sistemas Operativos</div>
+        <div style="display:flex;gap:0.4rem;flex-wrap:wrap">
+          {{range .OSes}}<span class="badge badge-gray">{{.Key}}: {{.Count}}</span>{{end}}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header"><span class="card-title">Actividad Reciente</span></div>
+  <table class="table">
+    <thead><tr><th>Fecha</th><th>Ruta</th><th>Origen</th><th>Dispositivo</th></tr></thead>
+    <tbody>
+      {{range .RecentViews}}
+      <tr>
+        <td style="color:var(--muted);font-size:0.84rem">{{.TS}}</td>
+        <td style="font-family:var(--font-mono);font-size:0.84rem">{{.Path}}</td>
+        <td style="color:var(--text2);font-size:0.86rem">{{.Ref}}</td>
+        <td style="color:var(--muted);font-size:0.84rem">{{.Device}} · {{.OS}} · {{.Browser}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{template "admin_bottom" .}}

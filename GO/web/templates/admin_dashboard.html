@@ -1,0 +1,82 @@
+{{template "admin_top" .}}
+<div class="stats-grid">
+  <a href="/admin/articles.php" class="stat-card interactive-stat">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.5rem;">
+      <div class="stat-label">Total artículos</div>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" style="opacity:0.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+    </div>
+    <div class="stat-value accent">{{.TotalArticles}}</div>
+  </a>
+  <a href="/admin/articles.php?status=published" class="stat-card interactive-stat">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.5rem;">
+      <div class="stat-label">Publicados</div>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2" style="opacity:0.8"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+    </div>
+    <div class="stat-value" style="color:var(--green)">{{.Published}}</div>
+  </a>
+  <a href="/admin/articles.php?status=draft" class="stat-card interactive-stat">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.5rem;">
+      <div class="stat-label">Borradores</div>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--yellow)" stroke-width="2" style="opacity:0.8"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+    </div>
+    <div class="stat-value" style="color:var(--yellow)">{{.Drafts}}</div>
+  </a>
+  <a href="/admin/pages.php" class="stat-card interactive-stat">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.5rem;">
+      <div class="stat-label">Páginas</div>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" style="opacity:0.8"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>
+    </div>
+    <div class="stat-value">{{.TotalPages}}</div>
+  </a>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">Artículos recientes</span>
+    <a href="/admin/articles.php" class="btn btn-secondary btn-sm">Ver todos →</a>
+  </div>
+  {{if not .Recent}}
+    <div class="card-body" style="text-align:center;color:var(--muted);padding:3rem">
+      <div style="font-size:2rem;margin-bottom:0.75rem">✍️</div>
+      <div style="margin-bottom:1.25rem">Aún no hay artículos. ¡Escribe el primero!</div>
+      <a href="/admin/editor.php?type=articles" class="btn btn-primary">Crear primer artículo</a>
+    </div>
+  {{else}}
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Título</th>
+        <th>Estado</th>
+        <th>Fecha</th>
+        <th style="text-align:right">Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Recent}}
+      <tr>
+        <td><a href="/admin/editor.php?type=articles&slug={{.Slug}}" style="font-weight:600">{{if .Title}}{{.Title}}{{else}}Sin título{{end}}</a></td>
+        <td>
+          {{if eq .Status "published"}}
+            <span class="badge badge-green">✓ Publicado</span>
+          {{else if eq .Status "scheduled"}}
+            <span class="badge badge-blue">⏰ Programado</span>
+          {{else}}
+            <span class="badge badge-yellow">● Borrador</span>
+          {{end}}
+        </td>
+        <td style="color:var(--muted);font-size:0.9rem">{{fmtDate .CreatedAt}}</td>
+        <td style="text-align:right">
+          <div style="display:inline-flex;gap:0.4rem">
+            <a href="/admin/editor.php?type=articles&slug={{.Slug}}" class="btn btn-secondary btn-sm">Editar</a>
+            {{if eq .Status "published"}}
+              <a href="/article/{{.Slug}}" target="_blank" class="btn btn-secondary btn-sm">Ver ↗</a>
+            {{end}}
+          </div>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{end}}
+</div>
+{{template "admin_bottom" .}}

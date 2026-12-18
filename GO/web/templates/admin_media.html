@@ -1,0 +1,235 @@
+{{template "admin_top" .}}
+{{if .MsgSuccess}}<div class="alert alert-success">✓ {{.MsgSuccess}}</div>{{end}}
+
+<form method="POST" action="/admin/media.php" enctype="multipart/form-data" id="upload-form" style="display:none">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="upload_folder" value="{{.FolderFilter}}">
+  <input type="file" name="upload" id="media-upload-input" accept="image/*,audio/*,video/*" onchange="document.getElementById('upload-form').submit()">
+</form>
+
+<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.75rem;margin-bottom:1.25rem">
+  <div style="display:flex;gap:0.4rem;flex-wrap:wrap">
+    <a href="/admin/media.php?type=all{{if .FolderFilter}}&folder={{.FolderFilter}}{{end}}" class="btn btn-sm {{if eq .TypeFilter "all"}}btn-primary{{else}}btn-secondary{{end}}">Todos ({{index .Counts "all"}})</a>
+    <a href="/admin/media.php?type=image{{if .FolderFilter}}&folder={{.FolderFilter}}{{end}}" class="btn btn-sm {{if eq .TypeFilter "image"}}btn-primary{{else}}btn-secondary{{end}}">Imágenes ({{index .Counts "image"}})</a>
+    <a href="/admin/media.php?type=audio{{if .FolderFilter}}&folder={{.FolderFilter}}{{end}}" class="btn btn-sm {{if eq .TypeFilter "audio"}}btn-primary{{else}}btn-secondary{{end}}">Audio ({{index .Counts "audio"}})</a>
+    <a href="/admin/media.php?type=video{{if .FolderFilter}}&folder={{.FolderFilter}}{{end}}" class="btn btn-sm {{if eq .TypeFilter "video"}}btn-primary{{else}}btn-secondary{{end}}">Vídeo ({{index .Counts "video"}})</a>
+    <a href="/admin/media.php?type=used{{if .FolderFilter}}&folder={{.FolderFilter}}{{end}}" class="btn btn-sm {{if eq .TypeFilter "used"}}btn-primary{{else}}btn-secondary{{end}}">En uso ({{index .Counts "used"}})</a>
+    <a href="/admin/media.php?type=unused{{if .FolderFilter}}&folder={{.FolderFilter}}{{end}}" class="btn btn-sm {{if eq .TypeFilter "unused"}}btn-primary{{else}}btn-secondary{{end}}">Sin usar ({{index .Counts "unused"}})</a>
+  </div>
+  <div style="font-size:0.84rem;color:var(--muted)">
+    {{index .Counts "all"}} archivos · {{.TotalMB}} MB
+  </div>
+</div>
+
+{{if .Folders}}
+<div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;margin-bottom:1.1rem">
+  <span style="font-size:0.82rem;color:var(--muted);font-weight:600">📁 Carpetas:</span>
+  <a href="/admin/media.php?type={{.TypeFilter}}" class="btn btn-sm {{if not .FolderFilter}}btn-primary{{else}}btn-secondary{{end}}">Todas</a>
+  <a href="/admin/media.php?type={{.TypeFilter}}&folder=__none__" class="btn btn-sm {{if eq .FolderFilter "__none__"}}btn-primary{{else}}btn-secondary{{end}}">Sin carpeta</a>
+  {{range .Folders}}
+    <a href="/admin/media.php?type={{$.TypeFilter}}&folder={{.id}}" class="btn btn-sm {{if eq $.FolderFilter .id}}btn-primary{{else}}btn-secondary{{end}}">{{.name}}</a>
+  {{end}}
+</div>
+{{end}}
+
+{{if not .Files}}
+  <div class="card">
+    <div class="card-body" style="text-align:center;color:var(--muted);padding:3.5rem">
+      <div style="font-size:2.2rem;margin-bottom:0.75rem">🖼️</div>
+      <div style="margin-bottom:1.25rem">No hay archivos multimedia en esta vista. Arrastra un archivo aquí o pulsa "+ Subir".</div>
+      <label for="media-upload-input" class="btn btn-primary" style="cursor:pointer">+ Subir archivo</label>
+    </div>
+  </div>
+{{else}}
+  <div class="media-grid">
+    {{range .Files}}
+    <div class="media-card">
+      <div class="media-thumb" onclick='openMediaModal({{.MetaJSON}})'>
+        {{if gt .UsageCount 0}}
+          <span class="media-badge-tl badge-green">✓ En uso ({{.UsageCount}})</span>
+        {{else}}
+          <span class="media-badge-tl badge-yellow">⚠ Sin usar</span>
+        {{end}}
+        {{if eq .Type "image"}}
+          {{if .Alt}}
+            <span class="media-badge-tr badge-green">ALT ✓</span>
+          {{else}}
+            <span class="media-badge-tr badge-gray">Sin ALT</span>
+          {{end}}
+          <img src="{{.URL}}" alt="{{.Alt}}" loading="lazy">
+        {{else if eq .Type "audio"}}
+          <span class="media-badge-tr badge-blue">{{.Ext}}</span>
+          <div style="text-align:center;color:var(--accent)">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          </div>
+        {{else}}
+          <span class="media-badge-tr badge-purple">{{.Ext}}</span>
+          <div style="text-align:center;color:var(--text2)">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+          </div>
+        {{end}}
+
+        <div class="media-overlay" onclick="event.stopPropagation()">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="copyUrl('{{.URL}}')" title="Copiar URL">🔗</button>
+          {{if eq .Type "audio"}}
+            <button type="button" class="btn btn-primary btn-sm" onclick="previewAudio('{{.URL}}', '{{.Name}}')" title="Reproducir">▶</button>
+          {{end}}
+          <form method="POST" action="/admin/media.php" style="display:inline" onsubmit="return confirm('¿Mover este archivo a la papelera?')">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="rel" value="{{.RelPath}}">
+            <button type="submit" class="btn btn-danger btn-sm" title="Eliminar">🗑️</button>
+          </form>
+        </div>
+      </div>
+      <div class="media-meta">
+        <div class="media-name" title="{{.Name}}">{{.Name}}</div>
+        <div class="media-sub">{{.SizeKB}}{{if .Alt}} · ALT configurado{{end}}</div>
+      </div>
+    </div>
+    {{end}}
+  </div>
+{{end}}
+
+<!-- Inspector Modal -->
+<div class="modal-backdrop" id="media-modal">
+  <div class="modal-box" style="max-width:720px">
+    <div class="modal-header">
+      <span class="modal-title" id="mm-title">Detalles del archivo</span>
+      <button type="button" class="modal-close" onclick="closeMediaModal()">✕</button>
+    </div>
+    <div class="modal-body" style="display:grid;grid-template-columns:1fr 1.2fr;gap:1.25rem">
+      <div>
+        <div id="mm-preview" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:0.5rem;text-align:center;margin-bottom:0.85rem"></div>
+        <div style="font-size:0.8rem;color:var(--muted);line-height:1.6">
+          <div><strong>Ruta:</strong> <code id="mm-url"></code></div>
+          <div><strong>Tamaño:</strong> <span id="mm-size"></span></div>
+          <div><strong>Fecha:</strong> <span id="mm-date"></span></div>
+        </div>
+        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.85rem">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="copyModalURL()">Copiar URL</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="copyModalMD()">Copiar Markdown</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="copyModalHTML()">Copiar HTML</button>
+        </div>
+      </div>
+      <form id="mm-form" onsubmit="return saveMediaMeta(event)">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="action" value="save_meta">
+        <input type="hidden" name="ajax" value="1">
+        <input type="hidden" name="rel" id="mm-rel">
+        <div class="form-group">
+          <label class="form-label">Nombre de archivo</label>
+          <input type="text" name="filename" id="mm-filename">
+        </div>
+        {{if .Folders}}
+        <div class="form-group">
+          <label class="form-label">Carpeta</label>
+          <select name="folder_id" id="mm-folder">
+            <option value="">Sin carpeta</option>
+            {{range .Folders}}<option value="{{.id}}">{{.name}}</option>{{end}}
+          </select>
+        </div>
+        {{else}}
+        <input type="hidden" name="folder_id" id="mm-folder" value="">
+        {{end}}
+        <div class="form-group">
+          <label class="form-label">Texto alternativo (ALT)</label>
+          <input type="text" name="alt" id="mm-alt">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Título</label>
+          <input type="text" name="title" id="mm-meta-title">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Leyenda</label>
+          <input type="text" name="caption" id="mm-caption">
+        </div>
+        <div class="form-group" style="margin-bottom:0.75rem">
+          <label class="form-label">Descripción</label>
+          <textarea name="description" id="mm-desc" rows="2"></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%">Guardar metadatos</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Audio Bar & Toast -->
+<div id="audio-player-bar" style="display:none;position:fixed;bottom:16px;right:16px;z-index:800;background:var(--surface);border:1px solid var(--border2);border-radius:10px;padding:0.65rem 1rem;box-shadow:0 8px 30px rgba(0,0,0,0.35);align-items:center;gap:0.75rem">
+  <span id="ap-name" style="font-size:0.84rem;font-weight:600"></span>
+  <audio id="ap-audio" controls style="height:32px"></audio>
+  <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('audio-player-bar').style.display='none';document.getElementById('ap-audio').pause()">✕</button>
+</div>
+<div id="copy-toast" style="display:none;position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:950;background:var(--accent);color:#fff;padding:0.55rem 1.1rem;border-radius:8px;font-size:0.86rem;font-weight:600;box-shadow:0 4px 16px rgba(0,0,0,0.3)">Copiado al portapapeles</div>
+
+<script>
+var currentMedia = null;
+function showToast(msg){
+  var t = document.getElementById('copy-toast');
+  t.textContent = msg || 'Copiado al portapapeles';
+  t.style.display = 'block';
+  setTimeout(function(){ t.style.display = 'none'; }, 2000);
+}
+function copyUrl(u){
+  navigator.clipboard.writeText(window.location.origin + u);
+  showToast('URL copiada');
+}
+function previewAudio(u, name){
+  var bar = document.getElementById('audio-player-bar');
+  var au = document.getElementById('ap-audio');
+  document.getElementById('ap-name').textContent = name;
+  au.src = u;
+  bar.style.display = 'flex';
+  au.play();
+}
+function openMediaModal(m){
+  currentMedia = m;
+  document.getElementById('mm-title').textContent = m.name;
+  document.getElementById('mm-url').textContent = m.url;
+  document.getElementById('mm-size').textContent = m.size_kb;
+  document.getElementById('mm-date').textContent = m.date;
+  document.getElementById('mm-rel').value = m.rel;
+  document.getElementById('mm-filename').value = m.name;
+  document.getElementById('mm-folder').value = m.folder_id || '';
+  document.getElementById('mm-alt').value = m.alt || '';
+  document.getElementById('mm-meta-title').value = m.title || '';
+  document.getElementById('mm-caption').value = m.caption || '';
+  document.getElementById('mm-desc').value = m.description || '';
+  var prev = document.getElementById('mm-preview');
+  if(m.type === 'image') prev.innerHTML = '<img src="'+m.url+'" style="max-width:100%;max-height:240px;border-radius:6px">';
+  else if(m.type === 'audio') prev.innerHTML = '<audio controls src="'+m.url+'" style="width:100%"></audio>';
+  else prev.innerHTML = '<video controls src="'+m.url+'" style="max-width:100%;max-height:240px"></video>';
+  document.getElementById('media-modal').classList.add('open');
+}
+function closeMediaModal(){ document.getElementById('media-modal').classList.remove('open'); }
+function copyModalURL(){ if(currentMedia) copyUrl(currentMedia.url); }
+function copyModalMD(){
+  if(!currentMedia) return;
+  var alt = document.getElementById('mm-alt').value || currentMedia.name;
+  navigator.clipboard.writeText('!['+alt+']('+currentMedia.url+')');
+  showToast('Markdown copiado');
+}
+function copyModalHTML(){
+  if(!currentMedia) return;
+  var alt = document.getElementById('mm-alt').value || '';
+  navigator.clipboard.writeText('<img src="'+currentMedia.url+'" alt="'+alt+'">');
+  showToast('HTML copiado');
+}
+function saveMediaMeta(e){
+  e.preventDefault();
+  fetch('/admin/media.php', { method: 'POST', body: new FormData(e.target) })
+    .then(r => r.json()).then(d => { if(d.ok) location.reload(); });
+  return false;
+}
+document.addEventListener('dragover', function(e){ e.preventDefault(); });
+document.addEventListener('drop', function(e){
+  if(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length){
+    e.preventDefault();
+    var inp = document.getElementById('media-upload-input');
+    inp.files = e.dataTransfer.files;
+    document.getElementById('upload-form').submit();
+  }
+});
+document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closeMediaModal(); });
+</script>
+{{template "admin_bottom" .}}

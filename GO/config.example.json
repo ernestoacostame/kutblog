@@ -1,0 +1,5 @@
+{
+  "listen_addr": "127.0.0.1:8092",
+  "data_dir": "/var/www/html/comopiensodigo/blog",
+  "session_secret": "CAMBIA_ESTE_SECRETO_LARGO_Y_ALEATORIO"
+}

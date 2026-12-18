@@ -17,7 +17,7 @@ set -euo pipefail
 CMS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$CMS_DIR"
 
-VERSION_FILE="$CMS_DIR/core/config.php"
+VERSION_FILE="$CMS_DIR/PHP/core/config.php"
 
 # Verificar que estamos en un repositorio Git válido
 if ! git rev-parse --is-inside-work-tree &>/dev/null; then
@@ -74,7 +74,7 @@ echo "✅ core/config.php actualizado a $NEW"
 cd "$CMS_DIR"
 
 # Verificar si hay cambios staged/unstaged
-UNSTAGED=$(git status --porcelain | grep -v 'core/config.php' | wc -l || true)
+UNSTAGED=$(git status --porcelain | grep -v 'PHP/core/config.php' | wc -l || true)
 
 if [[ "$UNSTAGED" -gt 0 ]]; then
   echo "📋 Hay $UNSTAGED archivo(s) modificados sin stage."
@@ -84,8 +84,8 @@ if [[ "$UNSTAGED" -gt 0 ]]; then
   fi
 fi
 
-# Siempre incluir core/config.php
-git add core/config.php
+# Siempre incluir PHP/core/config.php
+git add PHP/core/config.php
 
 # Commit
 git commit -m "Release KutBlog v$NEW"
@@ -99,11 +99,21 @@ ZIP_PATH="/tmp/$ZIP_NAME"
 STAGE_DIR=$(mktemp -d)
 cd "$CMS_DIR"
 
-# Copiar sólo ficheros tracked por git (excluyendo carpetas dinámicas del usuario y la desactualizada cms/)
-git ls-files -z \
-  | grep -zZv -e '^content/' -e '^media/' -e '^uploads/' -e '^cache/' -e '^config.json' \
-    -e '^\.installed' -e '^\.htaccess' -e '^release.*\.sh$' -e '^cms/' -e '^\.git' \
-  | xargs -0 -I{} install -D "{}" "${STAGE_DIR}/{}"
+# Copiar sólo ficheros tracked por git dentro de PHP/ (excluyendo carpetas dinámicas del usuario)
+git ls-files -z -- PHP/ \
+  | grep -zZv -e '^PHP/content/' -e '^PHP/media/' -e '^PHP/uploads/' -e '^PHP/cache/' -e '^PHP/config.json' \
+    -e '^PHP/\.installed' -e '^PHP/\.htaccess' -e '^PHP/cms/' \
+  | python3 -c "
+import sys, os, shutil
+stage = sys.argv[1]
+for raw in sys.stdin.buffer.read().split(b'\0'):
+    if not raw: continue
+    rel = raw.decode('utf-8')
+    out_rel = rel[4:] if rel.startswith('PHP/') else rel
+    dst = os.path.join(stage, out_rel)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    shutil.copy2(rel, dst)
+" "${STAGE_DIR}"
 
 # Crear ZIP usando python3 para máxima compatibilidad
 cd "$STAGE_DIR"

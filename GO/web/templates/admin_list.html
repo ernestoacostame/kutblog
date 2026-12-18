@@ -1,0 +1,151 @@
+{{template "admin_top" .}}
+{{if .MsgSuccess}}<div class="alert alert-success">✓ {{.MsgSuccess}}</div>{{end}}
+{{if .MsgError}}<div class="alert alert-error">✕ {{.MsgError}}</div>{{end}}
+
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">{{.TotalLabel}}</span>
+    <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap">
+      <form method="GET" action="/admin/articles.php" style="display:flex;gap:0.35rem;align-items:center;margin-right:0.35rem">
+        {{if .StatusFilter}}<input type="hidden" name="status" value="{{.StatusFilter}}">{{end}}
+        {{if .CategoryFilter}}<input type="hidden" name="category" value="{{.CategoryFilter}}">{{end}}
+        {{if .TagFilter}}<input type="hidden" name="tag" value="{{.TagFilter}}">{{end}}
+        <input type="search" name="q" value="{{.Query}}" placeholder="Buscar artículos..." style="padding:0.32rem 0.65rem;font-size:0.84rem;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text);min-width:170px">
+      </form>
+      <a href="/admin/articles.php" class="btn btn-sm {{if not .StatusFilter}}btn-primary{{else}}btn-secondary{{end}}">Todos</a>
+      <a href="/admin/articles.php?status=published" class="btn btn-sm {{if eq .StatusFilter "published"}}btn-primary{{else}}btn-secondary{{end}}">Publicados</a>
+      <a href="/admin/articles.php?status=scheduled" class="btn btn-sm {{if eq .StatusFilter "scheduled"}}btn-primary{{else}}btn-secondary{{end}}">⏰ Programados</a>
+      <a href="/admin/articles.php?status=draft" class="btn btn-sm {{if eq .StatusFilter "draft"}}btn-primary{{else}}btn-secondary{{end}}">Borradores</a>
+    </div>
+  </div>
+
+  {{if or .CategoryFilter .TagFilter}}
+  <div style="padding:0.75rem 1.4rem;background:rgba(var(--accent-rgb),0.08);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;font-size:0.85rem">
+    <span>Filtrando por: {{if .CategoryFilter}}Categoría: <strong>{{.CategoryFilter}}</strong> {{end}}{{if .TagFilter}}Etiqueta: <strong>#{{.TagFilter}}</strong>{{end}}</span>
+    <a href="/admin/articles.php{{if .StatusFilter}}?status={{.StatusFilter}}{{end}}" class="btn btn-secondary btn-sm">✕ Quitar filtro</a>
+  </div>
+  {{end}}
+
+  {{if not .Items}}
+    <div class="card-body" style="text-align:center;color:var(--muted);padding:3rem">
+      <div style="font-size:2rem;margin-bottom:0.75rem">📝</div>
+      <div style="margin-bottom:1.25rem">No hay artículos con estos criterios.</div>
+      <a href="/admin/editor.php?type=articles" class="btn btn-primary">Crear primer artículo</a>
+    </div>
+  {{else}}
+  <form method="POST" id="bulk-form" onsubmit="return handleBulkSubmit(event)">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="bulk_action" id="bulk-action-val" value="">
+    <div id="bulk-toolbar" style="display:none;padding:0.75rem 1.4rem;background:var(--surface2);border-bottom:1px solid var(--border);align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:0.75rem;font-size:0.88rem">
+        <span style="font-weight:600" id="bulk-count">0 seleccionados</span>
+        <span style="color:var(--border2)">|</span>
+        <span style="color:var(--muted)">Acciones en lote:</span>
+      </div>
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="submitBulk('publish')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+          Publicar
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="submitBulk('draft')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+          Pasar a borrador
+        </button>
+        <button type="button" class="btn btn-danger btn-sm" onclick="submitBulk('delete')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
+          Eliminar
+        </button>
+      </div>
+    </div>
+    <table class="table">
+      <thead>
+        <tr>
+          <th style="width:40px;padding-right:0"><input type="checkbox" id="check-all" title="Seleccionar todos" style="cursor:pointer;width:16px;height:16px;accent-color:var(--accent)" onchange="toggleSelectAll(this)"></th>
+          <th>Título</th>
+          <th>Estado</th>
+          <th>Categorías</th>
+          <th>Fecha</th>
+          <th style="text-align:right">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Items}}
+        <tr>
+          <td style="padding-right:0"><input type="checkbox" name="slugs[]" value="{{.Slug}}" class="item-check" style="cursor:pointer;width:16px;height:16px;accent-color:var(--accent)" onchange="updateBulkToolbar()"></td>
+          <td><a href="/admin/editor.php?type=articles&slug={{.Slug}}" style="font-weight:600">{{if .Title}}{{.Title}}{{else}}Sin título{{end}}</a></td>
+          <td>
+            {{if eq .Status "published"}}
+              <span class="badge badge-green">✓ Publicado</span>
+            {{else if eq .Status "scheduled"}}
+              <span class="badge badge-blue">⏰ Programado</span>
+            {{else}}
+              <span class="badge badge-yellow">● Borrador</span>
+            {{end}}
+          </td>
+          <td style="color:var(--text2);font-size:0.88rem">{{if .Categories}}{{joinCSV .Categories}}{{else}}<span style="color:var(--muted)">—</span>{{end}}</td>
+          <td style="color:var(--muted);font-size:0.88rem">
+            {{fmtDate .CreatedAt}}
+            {{if eq .Status "scheduled"}}<div style="font-size:0.75rem;color:#3b82f6;font-weight:600">Programado</div>{{end}}
+          </td>
+          <td style="text-align:right">
+            <div style="display:inline-flex;gap:0.4rem">
+              <a href="/admin/editor.php?type=articles&slug={{.Slug}}" class="btn btn-secondary btn-sm">Editar</a>
+              {{if eq .Status "published"}}<a href="/article/{{.Slug}}" target="_blank" class="btn btn-secondary btn-sm">Ver ↗</a>{{end}}
+            </div>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </form>
+  {{end}}
+</div>
+
+{{if gt .TotalPages 1}}
+<div class="pagination">
+  {{if gt .Page 1}}
+    <a class="page-btn" href="/admin/articles.php?page=1{{.FilterQuery}}" title="Primera página">«</a>
+    <a class="page-btn" href="/admin/articles.php?page={{sub .Page 1}}{{.FilterQuery}}" title="Anterior">‹</a>
+  {{end}}
+  {{range .PageNums}}
+    <a class="page-btn {{if eq . $.Page}}active{{end}}" href="/admin/articles.php?page={{.}}{{$.FilterQuery}}">{{.}}</a>
+  {{end}}
+  {{if lt .Page .TotalPages}}
+    <a class="page-btn" href="/admin/articles.php?page={{add .Page 1}}{{.FilterQuery}}" title="Siguiente">›</a>
+    <a class="page-btn" href="/admin/articles.php?page={{.TotalPages}}{{.FilterQuery}}" title="Última página">»</a>
+  {{end}}
+</div>
+{{end}}
+
+<script>
+function toggleSelectAll(src){
+  document.querySelectorAll('.item-check').forEach(function(c){ c.checked = src.checked; });
+  updateBulkToolbar();
+}
+function updateBulkToolbar(){
+  var all = document.querySelectorAll('.item-check');
+  var checked = document.querySelectorAll('.item-check:checked');
+  var n = checked.length;
+  var tb = document.getElementById('bulk-toolbar'), cnt = document.getElementById('bulk-count'), checkAll = document.getElementById('check-all');
+  if(tb){
+    tb.style.display = n > 0 ? 'flex' : 'none';
+    cnt.textContent = n === 1 ? '1 artículo seleccionado' : n + ' artículos seleccionados';
+  }
+  if(checkAll && all.length > 0){
+    checkAll.checked = (n === all.length);
+    checkAll.indeterminate = (n > 0 && n < all.length);
+  }
+}
+function handleBulkSubmit(e){
+  if(!document.getElementById('bulk-action-val').value){ e.preventDefault(); return false; }
+  return true;
+}
+function submitBulk(act){
+  var checked = document.querySelectorAll('.item-check:checked');
+  if(!checked.length) return;
+  if(act === 'delete' && !confirm('¿Estás seguro de que deseas mover a la papelera los ' + checked.length + ' artículos seleccionados?')) return;
+  document.getElementById('bulk-action-val').value = act;
+  document.getElementById('bulk-form').submit();
+}
+</script>
+{{template "admin_bottom" .}}

@@ -1,0 +1,82 @@
+{{template "admin_top" .}}
+{{if .Message}}<div class="alert alert-success">✓ {{.Message}}</div>{{end}}
+{{if .Error}}<div class="alert alert-error">⚠ {{.Error}}</div>{{end}}
+
+<div class="card" style="margin-bottom:2rem">
+  <div class="card-header">
+    <span class="card-title">Instalar / Subir plugin</span>
+  </div>
+  <div style="padding:1.25rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1.25rem">
+    <form method="post" enctype="multipart/form-data" style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:1rem;background:var(--surface2)">
+      <input type="hidden" name="action" value="upload_archive">
+      <div style="font-weight:600;margin-bottom:.35rem">Subir paquete comprimido</div>
+      <p style="font-size:.82rem;color:var(--text2);margin-bottom:.75rem">Soporta <code>.zip</code>, <code>.tar</code>, <code>.tar.gz</code>, <code>.tgz</code>, <code>.tar.bz2</code>, <code>.tar.xz</code>, <code>.rar</code> y <code>.7z</code> con <code>plugin.json</code>.</p>
+      <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+        <input type="file" name="plugin_archive" accept=".zip,.tar,.gz,.tgz,.bz2,.tbz2,.xz,.txz,.rar,.7z" required style="flex:1;min-width:0;font-size:.85rem">
+        <button type="submit" class="btn btn-primary btn-sm">Subir paquete</button>
+      </div>
+    </form>
+
+    <form method="post" enctype="multipart/form-data" style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:1rem;background:var(--surface2)">
+      <input type="hidden" name="action" value="upload_folder">
+      <div style="font-weight:600;margin-bottom:.35rem">Subir carpeta de plugin</div>
+      <p style="font-size:.82rem;color:var(--text2);margin-bottom:.75rem">Selecciona la carpeta completa del plugin que contiene <code>plugin.json</code> y sus archivos.</p>
+      <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+        <input type="file" name="plugin_folder[]" webkitdirectory directory multiple required style="flex:1;min-width:0;font-size:.85rem">
+        <button type="submit" class="btn btn-primary btn-sm">Subir carpeta</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:2rem">
+  <div class="card-header">
+    <span class="card-title">Plugins instalados</span>
+  </div>
+  <div class="card-body" style="padding:0">
+    {{if not .Plugins}}
+      <div style="text-align:center; padding:3rem; color:var(--muted)">
+        <p>No se encontraron plugins instalados en la carpeta <code>/plugins/</code>.</p>
+      </div>
+    {{else}}
+      <div style="display:flex; flex-direction:column">
+        {{range .Plugins}}
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:1.5rem; padding:1.25rem 1.5rem; border-bottom:1px solid var(--border)">
+            <div style="flex:1; min-width:0">
+              <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap">
+                <span style="font-weight:600; font-size:1rem; color:var(--text)">{{.Name}}</span>
+                <span class="badge {{if .Active}}badge-green{{else}}badge-gray{{end}}" style="font-size:0.7rem">
+                  {{if .Active}}Activo{{else}}Inactivo{{end}}
+                </span>
+              </div>
+              {{if .Description}}
+                <p style="font-size:0.85rem; color:var(--text2); margin:0.35rem 0 0.5rem; line-height:1.4">{{.Description}}</p>
+              {{end}}
+              <div style="display:flex; gap:1rem; font-size:0.75rem; color:var(--muted)">
+                <span>Versión: <strong>{{if .Version}}{{.Version}}{{else}}1.0{{end}}</strong></span>
+                <span>Autor: <strong>{{if .Author}}{{.Author}}{{else}}Desconocido{{end}}</strong></span>
+              </div>
+            </div>
+
+            <div style="display:flex; align-items:center; gap:0.5rem; flex-shrink:0">
+              {{if and .Active .HasOptions}}
+                <a class="btn btn-secondary btn-sm" href="/admin/plugins.php?action=settings&plugin={{.Slug}}">Configurar</a>
+              {{end}}
+              <form method="POST" style="margin:0">
+                <input type="hidden" name="plugin_id" value="{{.Slug}}">
+                {{if .Active}}
+                  <input type="hidden" name="action" value="deactivate">
+                  <button type="submit" class="btn btn-danger btn-sm" style="min-width:90px; justify-content:center">Desactivar</button>
+                {{else}}
+                  <input type="hidden" name="action" value="activate">
+                  <button type="submit" class="btn btn-primary btn-sm" style="min-width:90px; justify-content:center">Activar</button>
+                {{end}}
+              </form>
+            </div>
+          </div>
+        {{end}}
+      </div>
+    {{end}}
+  </div>
+</div>
+{{template "admin_bottom" .}}

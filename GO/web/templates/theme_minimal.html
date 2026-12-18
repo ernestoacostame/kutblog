@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.Heading}} — {{.SiteTitle}}</title>
+<link href="/assets/fonts.css" rel="stylesheet">
+<script>(function(){try{var t=localStorage.getItem('kut_theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<style>:root { --accent: {{.BlogCfg.ThemeColor}}; --accent-rgb: {{.BlogCfg.AccentRGB}}; }</style>
+<link rel="stylesheet" href="{{.ThemeCSS}}">
+</head>
+<body>
+<header class="site-header">
+  <div class="site-container header-inner">
+    <a href="/" class="brand-link">
+      {{if .BlogCfg.SiteLogo}}<img src="{{.BlogCfg.SiteLogo}}" alt="{{.SiteTitle}}" class="site-logo-img">{{else}}<span class="brand-icon">K</span>{{end}}
+      <span>{{.SiteTitle}}</span>
+    </a>
+    <nav class="nav-links">
+      <a href="/" class="active">Inicio</a>
+      {{range .NavPages}}<a href="/page/{{.Slug}}">{{.Title}}</a>{{end}}
+    </nav>
+    <div class="header-actions">
+      <a href="/rss.xml" class="icon-btn" title="RSS">RSS</a>
+    </div>
+  </div>
+</header>
+<main class="site-main">
+  <div class="site-container">
+    {{if eq .ThemeName "minimal-column"}}
+      <div class="posts-feed">
+        {{range .Items}}
+        <article class="feed-item">
+          <div class="item-meta">
+            {{range $i, $c := .Categories}}{{if eq $i 0}}<a href="/category/{{$c}}" class="item-cat">{{$c}}</a><span class="meta-dot">·</span>{{end}}{{end}}
+            <time class="item-date">{{fmtDate .CreatedAt}}</time><span class="meta-dot">·</span><span class="item-readtime">{{readTime .WordCount}} min de lectura</span>
+          </div>
+          <h2 class="item-title"><a href="/article/{{.Slug}}">{{.Title}}</a></h2>
+          {{if .FeaturedImage}}<a href="/article/{{.Slug}}" class="item-media"><img src="{{.FeaturedImage}}" alt="{{.Title}}" loading="lazy"></a>{{end}}
+          <p class="item-excerpt">{{.PlainExcerpt}}</p>
+        </article>
+        {{end}}
+      </div>
+    {{else}}
+      <div class="post-grid">
+        {{range .Items}}
+        <article class="post-card">
+          <a href="/article/{{.Slug}}" class="card-media">
+            {{if .FeaturedImage}}<img src="{{.FeaturedImage}}" alt="{{.Title}}" loading="lazy">{{else}}<div class="card-placeholder"></div>{{end}}
+            <div class="card-badges">{{range $i, $c := .Categories}}{{if eq $i 0}}<span class="card-category">{{$c}}</span>{{end}}{{end}}</div>
+          </a>
+          <div class="card-content">
+            <div class="card-meta"><time>{{fmtDate .CreatedAt}}</time><span class="meta-dot"></span><span>{{readTime .WordCount}} min de lectura</span></div>
+            <h2 class="card-title"><a href="/article/{{.Slug}}">{{.Title}}</a></h2>
+            <p class="card-excerpt">{{.PlainExcerpt}}</p>
+          </div>
+        </article>
+        {{end}}
+      </div>
+    {{end}}
+    {{if gt .Pages 1}}
+    <div class="pagination">
+      {{if gt .Page 1}}<a href="?page={{sub .Page 1}}" class="page-link">← Anterior</a>{{end}}
+      <span>Página {{.Page}} / {{.Pages}}</span>
+      {{if lt .Page .Pages}}<a href="?page={{add .Page 1}}" class="page-link">Siguiente →</a>{{end}}
+    </div>
+    {{end}}
+  </div>
+</main>
+<footer class="site-footer" style="text-align:center;padding:2rem 1rem">
+  <div>{{if .BlogCfg.FooterText}}{{.BlogCfg.FooterText}}{{else}}© 2026 {{.SiteTitle}} · KutBlog{{end}}</div>
+</footer>
+</body>
+</html>

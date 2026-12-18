@@ -1,0 +1,16 @@
+[Unit]
+Description=KutBlog (Go) - Blog & CMS ligero
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/kutblog
+ExecStart=/opt/kutblog/kutblog -config /opt/kutblog/config.json
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

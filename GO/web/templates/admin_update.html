@@ -1,0 +1,147 @@
+{{template "admin_top" .}}
+{{if .MsgSuccess}}<div class="alert alert-success">✓ {{.MsgSuccess}}</div>{{end}}
+{{if .MsgError}}<div class="alert alert-error">✕ {{.MsgError}}</div>{{end}}
+
+<div style="margin-bottom:1.5rem">
+  <h1 style="font-size:1.6rem;font-weight:700;letter-spacing:-0.02em;margin-bottom:0.25rem">{{tr .AdminLang "update_title"}}</h1>
+  <p style="color:var(--text2);font-size:0.9rem">{{tr .AdminLang "update_sub"}}</p>
+</div>
+
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-label">{{tr .AdminLang "update_installed_version"}}</div>
+    <div class="stat-value accent" style="font-size:1.75rem">v{{.Version}}</div>
+    <div style="font-size:0.78rem;color:var(--muted);margin-top:0.25rem">Go · {{.OSArch}}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">{{tr .AdminLang "update_github_token"}}</div>
+    <div class="stat-value" style="font-size:1.25rem;{{if .HasToken}}color:var(--green){{else}}color:var(--yellow){{end}}">
+      {{if .HasToken}}{{tr .AdminLang "update_token_configured"}}{{else}}{{tr .AdminLang "update_token_not_configured"}}{{end}}
+    </div>
+    <div style="font-size:0.78rem;color:var(--muted);margin-top:0.25rem">
+      {{if .HasToken}}{{tr .AdminLang "update_token_ready"}}{{else}}{{tr .AdminLang "update_token_configure_below"}}{{end}}
+    </div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">{{tr .AdminLang "update_rollback"}}</div>
+    <div class="stat-value" style="font-size:1.25rem">
+      {{if .Rollbacks}}{{len .Rollbacks}} {{tr .AdminLang "update_backup_saved"}}{{else}}{{tr .AdminLang "update_rollback_not_available"}}{{end}}
+    </div>
+    <div style="font-size:0.78rem;color:var(--muted);margin-top:0.25rem">{{tr .AdminLang "update_rollback_created_before"}}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">{{tr .AdminLang "update_applied_total_title"}}</div>
+    <div class="stat-value" style="font-size:1.75rem">{{len .History}}</div>
+    <div style="font-size:0.78rem;color:var(--muted);margin-top:0.25rem">{{tr .AdminLang "update_applied_total"}}</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">{{tr .AdminLang "update_check_title"}}</span>
+    <form method="POST" action="/admin/update.php">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="action" value="check">
+      <button type="submit" class="btn btn-primary btn-sm">{{tr .AdminLang "update_check_btn"}}</button>
+    </form>
+  </div>
+  <div class="card-body">
+    {{if .Cache}}
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem">
+        <div>
+          {{if .Cache.Available}}
+            <div style="font-size:1.05rem;font-weight:700;color:var(--green)">Nueva versión disponible: {{.Cache.TagName}}</div>
+          {{else}}
+            <div style="font-size:1rem;font-weight:600">Estás en la última versión ({{.Cache.TagName}})</div>
+          {{end}}
+          <div style="font-size:0.82rem;color:var(--muted);margin-top:0.2rem">Comprobado: {{.Cache.CheckedAt}} · Repo: <code>{{.Repo}}</code></div>
+        </div>
+        <div style="display:flex;gap:0.5rem">
+          {{if .Cache.HTMLURL}}<a href="{{.Cache.HTMLURL}}" target="_blank" class="btn btn-secondary btn-sm">{{tr .AdminLang "update_btn_view_gh"}} ↗</a>{{end}}
+          {{if and .Cache.Available .Cache.DownloadURL}}
+          <form method="POST" action="/admin/update.php" onsubmit="return confirm('¿Actualizar el binario a {{.Cache.TagName}} y reiniciar el servicio?')">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <input type="hidden" name="action" value="apply">
+            <button type="submit" class="btn btn-primary btn-sm">{{tr .AdminLang "update_btn_apply"}}</button>
+          </form>
+          {{end}}
+        </div>
+      </div>
+      {{if .Cache.Body}}
+      <div style="margin-top:1rem;padding:0.85rem 1rem;background:var(--surface2);border-radius:8px;font-size:0.86rem;white-space:pre-wrap;color:var(--text2)">{{.Cache.Body}}</div>
+      {{end}}
+    {{else}}
+      <p style="color:var(--text2);font-size:0.9rem">{{tr .AdminLang "update_check_desc"}}</p>
+    {{end}}
+  </div>
+</div>
+
+{{if .Rollbacks}}
+<div class="card">
+  <div class="card-header"><span class="card-title">{{tr .AdminLang "update_revert_title"}}</span></div>
+  <div class="card-body">
+    <p style="color:var(--text2);font-size:0.88rem;margin-bottom:1rem">{{tr .AdminLang "update_revert_subtitle"}}</p>
+    <div style="display:flex;gap:0.65rem;flex-wrap:wrap;align-items:center">
+      <form method="POST" action="/admin/update.php" style="display:flex;gap:0.5rem;flex:1;min-width:260px" onsubmit="return confirm('¿Revertir a la copia seleccionada y reiniciar?')">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="action" value="rollback">
+        <select name="backup">
+          {{range .Rollbacks}}<option value="{{.}}">{{.}}</option>{{end}}
+        </select>
+        <button type="submit" class="btn btn-danger btn-sm">{{tr .AdminLang "update_revert_btn"}}</button>
+      </form>
+    </div>
+  </div>
+</div>
+{{end}}
+
+<div class="card">
+  <div class="card-header"><span class="card-title">{{tr .AdminLang "update_history_title"}}</span></div>
+  {{if not .History}}
+    <div class="card-body" style="color:var(--muted);text-align:center;padding:2rem">{{tr .AdminLang "update_history_empty"}}</div>
+  {{else}}
+  <table class="table">
+    <thead>
+      <tr>
+        <th>{{tr .AdminLang "update_history_col_date"}}</th>
+        <th>{{tr .AdminLang "update_history_col_version"}}</th>
+        <th>{{tr .AdminLang "update_history_col_status"}}</th>
+        <th>{{tr .AdminLang "update_history_col_backup"}}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .History}}
+      <tr>
+        <td style="color:var(--muted);font-size:0.86rem">{{.Date}}</td>
+        <td><strong>{{.From}} → {{.To}}</strong></td>
+        <td><span class="badge {{if eq .Status "applied"}}badge-green{{else}}badge-yellow{{end}}">{{.Status}}</span></td>
+        <td style="font-family:var(--font-mono);font-size:0.8rem;color:var(--muted)">{{.Backup}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{end}}
+</div>
+
+<div class="card">
+  <div class="card-header"><span class="card-title">{{tr .AdminLang "update_token_settings_title"}}</span></div>
+  <div class="card-body">
+    <form method="POST" action="/admin/update.php">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="action" value="save_token">
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Repositorio GitHub (owner/repo)</label>
+          <input type="text" name="github_repo" value="{{.Repo}}" placeholder="ernestoacostame/kutblog">
+        </div>
+        <div class="form-group">
+          <label class="form-label">{{tr .AdminLang "update_token_field"}}</label>
+          <input type="password" name="github_token" placeholder="ghp_...">
+        </div>
+      </div>
+      <div style="font-size:0.82rem;color:var(--muted);margin-bottom:1rem">{{tr .AdminLang "update_token_hint"}}</div>
+      <button type="submit" class="btn btn-secondary btn-sm">Guardar</button>
+    </form>
+  </div>
+</div>
+{{template "admin_bottom" .}}

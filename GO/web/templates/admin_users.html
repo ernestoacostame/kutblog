@@ -1,0 +1,170 @@
+{{template "admin_top" .}}
+{{if .MsgSuccess}}<div class="alert alert-success">✓ {{.MsgSuccess}}</div>{{end}}
+{{if .MsgError}}<div class="alert alert-error">✕ {{.MsgError}}</div>{{end}}
+
+<div class="card">
+  <div class="card-header"><span class="card-title">Usuarios ({{len .Users}})</span></div>
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Usuario</th>
+        <th>Email</th>
+        <th>Rol</th>
+        <th>Seguridad 2FA</th>
+        <th>Último acceso</th>
+        <th style="text-align:right">Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Users}}
+      <tr>
+        <td>
+          <div style="display:flex;align-items:center;gap:0.75rem">
+            {{if .Avatar}}
+              <img src="{{.Avatar}}" class="user-avatar" style="object-fit:cover;border:1px solid var(--border)">
+            {{else}}
+              <div class="user-avatar">{{$.UserInitial}}</div>
+            {{end}}
+            <div>
+              <div style="font-weight:600">{{if .Name}}{{.Name}}{{else}}{{.Username}}{{end}} {{if .IsSelf}}<span class="badge badge-purple">Tú</span>{{end}}</div>
+              <div style="font-size:0.8rem;color:var(--muted)">@{{.Username}} {{if eq .Status "suspended"}}<span class="badge badge-red">Suspendido</span>{{end}}</div>
+            </div>
+          </div>
+        </td>
+        <td style="color:var(--text2)">{{if .Email}}{{.Email}}{{else}}<span style="color:var(--muted)">—</span>{{end}}</td>
+        <td>
+          {{if eq .Role "admin"}}<span class="badge badge-green">Administrador</span>
+          {{else if eq .Role "editor"}}<span class="badge badge-yellow">Editor</span>
+          {{else}}<span class="badge badge-gray">Autor</span>{{end}}
+        </td>
+        <td>
+          {{if .TwoFactorEnabled}}<span class="badge badge-green">✓ 2FA Activo</span>
+          {{else}}<span class="badge badge-gray">Inactivo</span>{{end}}
+        </td>
+        <td style="color:var(--muted);font-size:0.86rem">{{if .LastLogin}}{{fmtDateTime .LastLogin}}{{else}}Nunca{{end}}</td>
+        <td style="text-align:right">
+          <div style="display:inline-flex;gap:0.4rem">
+            <button type="button" class="btn btn-secondary btn-sm" onclick='openEditUserModal({{.UserJSON}})'>Editar</button>
+            {{if not .IsSelf}}
+            <form method="POST" action="/admin/users.php" style="display:inline" onsubmit="return confirm('¿Eliminar al usuario @{{.Username}}?')">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <input type="hidden" name="action" value="delete_user">
+              <input type="hidden" name="username" value="{{.Username}}">
+              <button type="submit" class="btn btn-danger btn-sm">✕</button>
+            </form>
+            {{end}}
+          </div>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+
+<!-- Modal Crear Usuario -->
+<div class="modal-backdrop" id="modal-create-user">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span class="modal-title">Nuevo usuario</span>
+      <button type="button" class="modal-close" onclick="closeUserModals()">✕</button>
+    </div>
+    <form method="POST" action="/admin/users.php" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="action" value="create_user">
+      <div class="modal-body">
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Usuario *</label><input type="text" name="username" required pattern="[a-zA-Z0-9_\-\.]{3,30}"></div>
+          <div class="form-group"><label class="form-label">Nombre visible</label><input type="text" name="name"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Email</label><input type="email" name="email"></div>
+          <div class="form-group">
+            <label class="form-label">Rol</label>
+            <select name="role">
+              <option value="author">Autor</option>
+              <option value="editor">Editor</option>
+              <option value="admin">Administrador</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Contraseña (mín. 8) *</label><input type="password" name="password" required minlength="8"></div>
+          <div class="form-group"><label class="form-label">Confirmar *</label><input type="password" name="confirm_password" required minlength="8"></div>
+        </div>
+        <div class="form-group" style="margin-bottom:0"><label class="form-label">Avatar (opcional)</label><input type="file" name="avatar_file" accept="image/*"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeUserModals()">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Crear usuario</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal Editar Usuario -->
+<div class="modal-backdrop" id="modal-edit-user">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span class="modal-title" id="eu-title">Editar usuario</span>
+      <button type="button" class="modal-close" onclick="closeUserModals()">✕</button>
+    </div>
+    <form method="POST" action="/admin/users.php" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="action" value="edit_user">
+      <input type="hidden" name="username" id="eu-username">
+      <div class="modal-body">
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Nombre visible</label><input type="text" name="name" id="eu-name"></div>
+          <div class="form-group"><label class="form-label">Email</label><input type="email" name="email" id="eu-email"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Rol</label>
+            <select name="role" id="eu-role">
+              <option value="author">Autor</option>
+              <option value="editor">Editor</option>
+              <option value="admin">Administrador</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Estado</label>
+            <select name="status" id="eu-status">
+              <option value="active">Activo</option>
+              <option value="suspended">Suspendido</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Nueva contraseña (opcional)</label><input type="password" name="password" minlength="8"></div>
+          <div class="form-group"><label class="form-label">Confirmar contraseña</label><input type="password" name="confirm_password" minlength="8"></div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Cambiar avatar</label>
+          <input type="file" name="avatar_file" accept="image/*">
+        </div>
+        <label style="display:flex;align-items:center;gap:0.45rem;font-size:0.86rem;color:var(--red)">
+          <input type="checkbox" name="remove_avatar" value="1"> Eliminar avatar actual
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeUserModals()">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Guardar cambios</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+function closeUserModals(){ document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('open')); }
+function openEditUserModal(u){
+  document.getElementById('eu-title').textContent = 'Editar @' + u.username;
+  document.getElementById('eu-username').value = u.username;
+  document.getElementById('eu-name').value = u.name || '';
+  document.getElementById('eu-email').value = u.email || '';
+  document.getElementById('eu-role').value = u.role || 'author';
+  document.getElementById('eu-status').value = u.status || 'active';
+  document.getElementById('modal-edit-user').classList.add('open');
+}
+document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closeUserModals(); });
+</script>
+{{template "admin_bottom" .}}

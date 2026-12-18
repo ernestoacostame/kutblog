@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.Post.Title}} — {{.SiteTitle}}</title>
+<link href="/assets/fonts.css" rel="stylesheet">
+<style>:root { --accent: {{.BlogCfg.ThemeColor}}; --accent-rgb: {{.BlogCfg.AccentRGB}}; }</style>
+<link rel="stylesheet" href="{{.ThemeCSS}}">
+</head>
+<body>
+<header class="site-header">
+  <div class="header-inner">
+    <a href="/" class="site-logo">
+      {{if .BlogCfg.SiteLogo}}<img src="{{.BlogCfg.SiteLogo}}" alt="{{.SiteTitle}}" class="site-logo-img">{{end}}
+      <span class="logo-main">{{.SiteTitle}}</span>
+    </a>
+    <button class="hamburger" id="menu-btn" aria-label="Menú" aria-expanded="false"><span></span><span></span><span></span></button>
+  </div>
+</header>
+<nav class="nav-dropdown" id="nav-dropdown" aria-hidden="true">
+  <div class="nav-list">
+    <a href="/">Home</a>
+    {{range .NavPages}}<a href="/page/{{.Slug}}">{{.Title}}</a>{{end}}
+    <a href="/rss.xml" class="nav-rss">RSS</a>
+    <a href="/admin/" class="nav-admin">Admin</a>
+  </div>
+</nav>
+<div class="site-wrap">
+  <main class="site-main">
+    <article class="single-post" style="background:var(--surface);padding:1.75rem;border:1px solid var(--border)">
+      <h1 style="font-family:var(--font);font-size:2rem;line-height:1.2;margin-bottom:0.75rem">{{.Post.Title}}</h1>
+      <div class="post-row-meta" style="margin-bottom:1.25rem">
+        <span class="post-date">{{fmtDate .Post.CreatedAt}}</span> · <span>{{readTime .Post.WordCount}} min</span>
+        {{range .Post.Categories}}<a href="/category/{{.}}" class="post-cat">{{.}}</a>{{end}}
+      </div>
+      {{if .Post.FeaturedImage}}<p style="margin-bottom:1.25rem"><img src="{{.Post.FeaturedImage}}" alt="{{.Post.Title}}" style="max-width:100%;height:auto"></p>{{end}}
+      <div class="post-content" style="font-family:var(--font-body);line-height:1.75">{{safeHTML .Post.RenderedHTML}}</div>
+      {{if .Post.Tags}}
+      <div style="margin-top:1.75rem;display:flex;flex-wrap:wrap;gap:0.45rem">
+        {{range .Post.Tags}}<a href="/tag/{{.}}" class="post-cat">#{{.}}</a>{{end}}
+      </div>
+      {{end}}
+    </article>
+  </main>
+  <aside class="site-sidebar">
+    {{if .SidebarCats}}
+    <div class="sidebar-widget">
+      <div class="widget-title">Categorías</div>
+      <div class="widget-body"><ul class="cat-list">{{range .SidebarCats}}<li><a href="/category/{{.Name}}">{{.Name}}</a></li>{{end}}</ul></div>
+    </div>
+    {{end}}
+  </aside>
+</div>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <nav class="footer-nav"><a href="/">Home</a><a href="/rss.xml">RSS</a><a href="/admin/">Admin</a></nav>
+    <div class="footer-text">{{if .BlogCfg.FooterText}}{{.BlogCfg.FooterText}}{{else}}© 2026 {{.SiteTitle}} | Powered by KutBlog{{end}}</div>
+  </div>
+</footer>
+<script>
+const btn = document.getElementById('menu-btn'), nav = document.getElementById('nav-dropdown');
+if (btn && nav) btn.addEventListener('click', (e) => { e.stopPropagation(); const open = nav.classList.toggle('open'); btn.classList.toggle('open', open); });
+</script>
+</body>
+</html>

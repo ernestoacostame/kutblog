@@ -1,0 +1,46 @@
+{{template "admin_top" .}}
+<div class="card">
+  <div class="card-header">
+    <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap">
+      <span class="card-title">{{.MonthTitle}}</span>
+      <div style="display:inline-flex;gap:0.3rem">
+        <a href="/admin/calendar.php?year={{.PrevYear}}&month={{.PrevMonth}}" class="btn btn-secondary btn-sm" title="Mes anterior">‹</a>
+        <a href="/admin/calendar.php?year={{.TodayYear}}&month={{.TodayMonth}}" class="btn btn-secondary btn-sm">Hoy</a>
+        <a href="/admin/calendar.php?year={{.NextYear}}&month={{.NextMonth}}" class="btn btn-secondary btn-sm" title="Mes siguiente">›</a>
+      </div>
+    </div>
+    <div style="display:flex;gap:0.85rem;align-items:center;font-size:0.84rem;flex-wrap:wrap">
+      <span class="badge badge-green">● {{.PubCount}} publicados</span>
+      <span class="badge badge-blue">● {{.SchedCount}} programados</span>
+      {{if gt .DraftCount 0}}<span class="badge badge-yellow">● {{.DraftCount}} borradores</span>{{end}}
+    </div>
+  </div>
+
+  <div class="cal-weekdays">
+    <div>Lun</div><div>Mar</div><div>Mié</div><div>Jue</div><div>Vie</div><div>Sáb</div><div>Dom</div>
+  </div>
+  <div class="cal-grid">
+    {{range .LeadingEmpty}}<div class="cal-day-empty"></div>{{end}}
+    {{range .Days}}
+    <div class="cal-day {{if .IsToday}}is-today{{end}}">
+      <div class="cal-day-head">
+        <div style="display:flex;align-items:center;gap:0.35rem">
+          <span class="cal-day-num">{{.Day}}</span>
+          {{if .IsToday}}<span class="today-badge">Hoy</span>{{end}}
+        </div>
+        <a href="/admin/editor.php?type=articles&date={{.DateISO}}" class="cal-add-btn" title="Nuevo artículo el {{.DateISO}}">+</a>
+      </div>
+      <div class="cal-day-posts">
+        {{range .Posts}}
+        <a href="/admin/editor.php?type=articles&slug={{.Slug}}" class="cal-pill {{if eq .Status "published"}}cal-pill-pub{{else if eq .Status "scheduled"}}cal-pill-sched{{else}}cal-pill-draft{{end}}" title="{{.Title}}">
+          <span class="cal-pill-time">{{.TimeStr}}</span>
+          <span class="cal-pill-title">{{if .Title}}{{.Title}}{{else}}Sin título{{end}}</span>
+        </a>
+        {{end}}
+      </div>
+    </div>
+    {{end}}
+    {{range .TrailingEmpty}}<div class="cal-day-empty"></div>{{end}}
+  </div>
+</div>
+{{template "admin_bottom" .}}

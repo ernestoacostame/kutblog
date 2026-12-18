@@ -1,0 +1,48 @@
+{{template "admin_top" .}}
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-label">Artículos</div>
+    <div class="stat-value accent">{{.TotalArticles}}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Páginas</div>
+    <div class="stat-value">{{.TotalPages}}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Media</div>
+    <div class="stat-value">{{.MediaMB}} MB</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header"><span class="card-title">Exportar copia completa (.zip)</span></div>
+  <div class="card-body">
+    <p style="color:var(--text2);font-size:0.92rem;margin-bottom:1.1rem">
+      Genera un archivo ZIP descargable con todos tus artículos (<code>content/articles/</code>), páginas (<code>content/pages/</code>) y una copia segura de tu configuración (<code>config_export.json</code>, sin contraseñas).
+    </p>
+    <form method="POST" action="/admin/export.php">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label style="display:flex;align-items:center;gap:0.6rem;margin-bottom:1.25rem;cursor:pointer;font-size:0.92rem">
+        <input type="checkbox" name="include_media" value="1" checked>
+        <span>Incluir imágenes y archivos de <code>/media/</code> ({{.MediaMB}} MB)</span>
+      </label>
+      <button type="submit" class="btn btn-primary">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Descargar ZIP
+      </button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header"><span class="card-title">Respaldo manual</span></div>
+  <div class="card-body" style="font-size:0.9rem;color:var(--text2);line-height:1.7">
+    <p>También puedes respaldar directamente los siguientes directorios del servidor:</p>
+    <ul style="margin-left:1.25rem;margin-top:0.5rem;font-family:var(--font-mono);font-size:0.84rem">
+      <li>{{.DataDir}}/content/</li>
+      <li>{{.DataDir}}/media/</li>
+      <li>{{.DataDir}}/config.json</li>
+    </ul>
+  </div>
+</div>
+{{template "admin_bottom" .}}

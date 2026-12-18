@@ -1,0 +1,71 @@
+{{template "admin_top" .}}
+{{if .MsgSuccess}}<div class="alert alert-success">✓ {{.MsgSuccess}}</div>{{end}}
+
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">{{.Total}} Páginas</span>
+    <form method="GET" action="/admin/pages.php" style="display:flex;gap:0.35rem;align-items:center">
+      <input type="search" name="q" value="{{.Query}}" placeholder="Buscar páginas..." style="padding:0.32rem 0.65rem;font-size:0.84rem;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text);min-width:190px">
+    </form>
+  </div>
+  {{if not .Items}}
+    <div class="card-body" style="text-align:center;color:var(--muted);padding:3rem">
+      <div style="font-size:2rem;margin-bottom:0.75rem">📄</div>
+      <div style="margin-bottom:1.25rem">No hay páginas aún.</div>
+      <a href="/admin/editor.php?type=pages" class="btn btn-primary">Crear primera página</a>
+    </div>
+  {{else}}
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Título</th>
+        <th>Ruta / Slug</th>
+        <th>Estado</th>
+        <th>Actualizado</th>
+        <th style="text-align:right">Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Items}}
+      <tr>
+        <td><a href="/admin/editor.php?type=pages&slug={{.Slug}}" style="font-weight:600">{{if .Title}}{{.Title}}{{else}}Sin título{{end}}</a></td>
+        <td style="font-family:var(--font-mono);font-size:0.82rem;color:var(--muted)"><code>/{{.Slug}}</code></td>
+        <td>
+          {{if eq .Status "published"}}
+            <span class="badge badge-green">✓ Publicado</span>
+          {{else}}
+            <span class="badge badge-yellow">● Borrador</span>
+          {{end}}
+        </td>
+        <td style="color:var(--muted);font-size:0.88rem">{{fmtDate (or .UpdatedAt .CreatedAt)}}</td>
+        <td style="text-align:right">
+          <div style="display:inline-flex;gap:0.4rem">
+            <a href="/admin/editor.php?type=pages&slug={{.Slug}}" class="btn btn-secondary btn-sm">Editar</a>
+            {{if eq .Status "published"}}
+              <a href="/page/{{.Slug}}" target="_blank" class="btn btn-secondary btn-sm">Ver ↗</a>
+            {{end}}
+          </div>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{end}}
+</div>
+
+{{if gt .TotalPages 1}}
+<div class="pagination">
+  {{if gt .Page 1}}
+    <a class="page-btn" href="/admin/pages.php?page=1{{.FilterQuery}}">«</a>
+    <a class="page-btn" href="/admin/pages.php?page={{sub .Page 1}}{{.FilterQuery}}">‹</a>
+  {{end}}
+  {{range .PageNums}}
+    <a class="page-btn {{if eq . $.Page}}active{{end}}" href="/admin/pages.php?page={{.}}{{$.FilterQuery}}">{{.}}</a>
+  {{end}}
+  {{if lt .Page .TotalPages}}
+    <a class="page-btn" href="/admin/pages.php?page={{add .Page 1}}{{.FilterQuery}}">›</a>
+    <a class="page-btn" href="/admin/pages.php?page={{.TotalPages}}{{.FilterQuery}}">»</a>
+  {{end}}
+</div>
+{{end}}
+{{template "admin_bottom" .}}

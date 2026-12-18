@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Iniciar Sesión · {{.SiteTitle}}</title>
+  <link href="/assets/fonts.css" rel="stylesheet">
+  <link href="/static/admin.css" rel="stylesheet">
+  <style>:root { --accent: {{.BlogCfg.ThemeColor}}; {{safeCSS .SchemeVars}}; }</style>
+</head>
+<body style="display:flex;align-items:center;justify-content:center;min-height:100vh;padding:1.5rem">
+  <div class="card" style="max-width:420px;width:100%">
+    <div class="card-header"><span class="card-title">KutBlog — Iniciar Sesión</span></div>
+    <div class="card-body">
+      {{if .Error}}<div class="alert alert-error">{{.Error}}</div>{{end}}
+      <form method="post" action="/admin/login.php">
+        <div class="field"><label>Usuario</label><input type="text" name="username" required autofocus></div>
+        <div class="field"><label>Contraseña</label><input type="password" name="password" required></div>
+        <button class="btn btn-primary" type="submit" style="width:100%">Entrar</button>
+      </form>
+    </div>
+  </div>
+</body>
+</html>

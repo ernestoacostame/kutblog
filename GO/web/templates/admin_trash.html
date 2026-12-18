@@ -1,0 +1,66 @@
+{{template "admin_top" .}}
+{{if .MsgSuccess}}<div class="alert alert-success">✓ {{.MsgSuccess}}</div>{{end}}
+
+<div style="display:flex;gap:0.5rem;margin-bottom:1.25rem;flex-wrap:wrap">
+  <a href="/admin/trash.php?tab=articles" class="btn {{if eq .Tab "articles"}}btn-primary{{else}}btn-secondary{{end}}">Entradas ({{.ArtCount}})</a>
+  <a href="/admin/trash.php?tab=pages" class="btn {{if eq .Tab "pages"}}btn-primary{{else}}btn-secondary{{end}}">Páginas ({{.PageCount}})</a>
+  <a href="/admin/trash.php?tab=media" class="btn {{if eq .Tab "media"}}btn-primary{{else}}btn-secondary{{end}}">Medios ({{.MediaCount}})</a>
+  <a href="/admin/trash.php?tab=backups" class="btn {{if eq .Tab "backups"}}btn-primary{{else}}btn-secondary{{end}}">Copias de seguridad ({{.BackupCount}})</a>
+</div>
+
+{{if eq .Tab "backups"}}
+<div class="card">
+  <div class="card-header"><span class="card-title">Últimas copias de seguridad (cache/content_backups)</span></div>
+  {{if not .Backups}}
+    <div class="card-body" style="text-align:center;color:var(--muted);padding:3rem">No hay copias de seguridad registradas.</div>
+  {{else}}
+  <table class="table">
+    <thead><tr><th>Archivo</th></tr></thead>
+    <tbody>
+      {{range .Backups}}<tr><td style="font-family:var(--font-mono);font-size:0.86rem">{{.}}</td></tr>{{end}}
+    </tbody>
+  </table>
+  {{end}}
+</div>
+{{else}}
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">Elementos en la papelera</span>
+    <span style="font-size:0.85rem;color:var(--muted)">{{len .Items}} elementos</span>
+  </div>
+  {{if not .Items}}
+    <div class="card-body" style="text-align:center;color:var(--muted);padding:3rem">
+      <div style="font-size:2rem;margin-bottom:0.65rem">🗑️</div>
+      <div>La papelera está vacía.</div>
+    </div>
+  {{else}}
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Título / Archivo</th>
+        <th>Fecha de eliminación</th>
+        <th style="text-align:right">Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Items}}
+      <tr>
+        <td>
+          <div style="font-weight:600">{{.Title}}</div>
+          <div style="font-family:var(--font-mono);font-size:0.78rem;color:var(--muted)">{{.Slug}} · {{.SizeKB}}</div>
+        </td>
+        <td style="color:var(--muted);font-size:0.88rem">{{.TrashedAt}}</td>
+        <td style="text-align:right">
+          <div style="display:inline-flex;gap:0.4rem">
+            <a href="/admin/trash.php?tab={{$.Tab}}&action=restore&slug={{.Slug}}" class="btn btn-secondary btn-sm">Restaurar</a>
+            <a href="/admin/trash.php?tab={{$.Tab}}&action=purge&slug={{.Slug}}" class="btn btn-danger btn-sm" onclick="return confirm('¿Eliminar permanentemente? Esta acción no se puede deshacer.')">Eliminar</a>
+          </div>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{end}}
+</div>
+{{end}}
+{{template "admin_bottom" .}}

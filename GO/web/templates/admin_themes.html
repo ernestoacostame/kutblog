@@ -1,0 +1,149 @@
+{{template "admin_top" .}}
+{{if .Saved}}<div class="alert alert-success">✓ Cambios guardados correctamente.</div>{{end}}
+
+<div style="display:flex;gap:0.5rem;margin-bottom:1.25rem">
+  <a href="/admin/themes.php?tab=themes" class="btn {{if eq .Tab "themes"}}btn-primary{{else}}btn-secondary{{end}}">Temas instalados</a>
+  <a href="/admin/themes.php?tab=appearance" class="btn {{if eq .Tab "appearance"}}btn-primary{{else}}btn-secondary{{end}}">Personalizar apariencia</a>
+</div>
+
+{{if eq .Tab "themes"}}
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:1.25rem;margin-bottom:1.5rem">
+  {{range .Themes}}
+  <div class="card" style="margin-bottom:0;{{if .Active}}border-color:var(--accent){{end}}">
+    <div style="height:126px;padding:0.75rem;border-bottom:1px solid var(--border);background:{{if or (eq .Slug "dark") (eq .Slug "systeminside-dark")}}#0f0f13{{else if eq .Slug "calendar"}}#f5f3ef{{else}}#f8f8fb{{end}};display:flex;flex-direction:column;justify-content:space-between">
+      <div style="display:flex;gap:4px"><span style="width:8px;height:8px;border-radius:50%;background:var(--accent)"></span><span style="width:45%;height:8px;border-radius:4px;background:rgba(128,128,128,0.28)"></span></div>
+      {{if eq .Slug "calendar"}}
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px">
+        <div style="height:18px;background:rgba(128,128,128,0.18);border-radius:3px"></div>
+        <div style="height:18px;background:var(--accent);opacity:0.4;border-radius:3px"></div>
+        <div style="height:18px;background:rgba(128,128,128,0.18);border-radius:3px"></div>
+        <div style="height:18px;background:rgba(128,128,128,0.18);border-radius:3px"></div>
+      </div>
+      {{else}}
+      <div style="display:flex;flex-direction:column;gap:5px">
+        <div style="height:10px;width:75%;background:rgba(128,128,128,0.25);border-radius:3px"></div>
+        <div style="height:8px;width:55%;background:rgba(128,128,128,0.16);border-radius:3px"></div>
+      </div>
+      {{end}}
+      <div style="font-size:0.72rem;font-weight:700;color:var(--muted);text-transform:uppercase">{{.Slug}}</div>
+    </div>
+    <div class="card-body">
+      <div style="font-weight:700;font-size:1.02rem;margin-bottom:0.25rem">{{.Name}}</div>
+      <div style="font-size:0.84rem;color:var(--text2);margin-bottom:0.5rem">{{.Description}}</div>
+      <div style="font-size:0.76rem;color:var(--muted);margin-bottom:0.85rem">Autor: {{if .Author}}{{.Author}}{{else}}KutBlog{{end}}</div>
+      <div style="display:flex;gap:0.5rem;align-items:center">
+        {{if .Active}}
+          <span class="badge badge-green">✓ Activo</span>
+        {{else}}
+          <form method="POST" action="/admin/themes.php?tab=themes">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="action" value="activate_theme">
+            <input type="hidden" name="theme" value="{{.Slug}}">
+            <button type="submit" class="btn btn-primary btn-sm">Activar</button>
+          </form>
+          {{if ne .Slug "default"}}
+          <form method="POST" action="/admin/themes.php?tab=themes" onsubmit="return confirm('¿Eliminar el tema {{.Name}}?')">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="action" value="delete_theme">
+            <input type="hidden" name="theme" value="{{.Slug}}">
+            <button type="submit" class="btn btn-danger btn-sm">Eliminar</button>
+          </form>
+          {{end}}
+        {{end}}
+      </div>
+    </div>
+  </div>
+  {{end}}
+</div>
+
+<div class="card">
+  <div class="card-header"><span class="card-title">Creación de temas personalizados</span></div>
+  <div class="card-body" style="font-size:0.88rem;color:var(--text2);line-height:1.65">
+    <p style="margin-bottom:0.5rem">Los temas residen en <code>themes/mi-tema/</code> con un archivo <code>theme.json</code> y estilos CSS propios.</p>
+    <pre style="background:var(--surface2);padding:0.75rem 1rem;border-radius:8px;font-family:var(--font-mono);font-size:0.82rem;overflow-x:auto">themes/mi-tema/
+├── theme.json   ({"name": "Mi Tema", "author": "Tu Nombre", "description": "..."})
+└── style.css</pre>
+  </div>
+</div>
+{{else}}
+<div class="card">
+  <div class="card-header"><span class="card-title">Personalizar apariencia</span></div>
+  <div class="card-body">
+    <form method="POST" action="/admin/themes.php?tab=appearance" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="action" value="appearance">
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Logo del sitio</label>
+          {{if .BlogCfg.SiteLogo}}
+            <div style="margin-bottom:0.5rem">
+              <img src="{{.BlogCfg.SiteLogo}}" id="theme-logo-prev" style="max-height:48px;border-radius:6px;border:1px solid var(--border)">
+              <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.82rem;color:var(--red);margin-top:0.3rem"><input type="checkbox" name="remove_logo" value="1"> Eliminar logo</label>
+            </div>
+          {{end}}
+          <input type="file" name="site_logo_file" accept="image/*">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Favicon</label>
+          {{if .BlogCfg.SiteFavicon}}
+            <div style="margin-bottom:0.5rem">
+              <img src="{{.BlogCfg.SiteFavicon}}" id="theme-fav-prev" style="width:32px;height:32px;border-radius:4px;border:1px solid var(--border)">
+              <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.82rem;color:var(--red);margin-top:0.3rem"><input type="checkbox" name="remove_favicon" value="1"> Eliminar favicon</label>
+            </div>
+          {{end}}
+          <input type="file" name="site_favicon_file" accept="image/*,.ico">
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Tema activo</label>
+          <select name="theme">
+            {{range .Themes}}<option value="{{.Slug}}" {{if .Active}}selected{{end}}>{{.Name}}</option>{{end}}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Esquema del panel</label>
+          <select name="admin_scheme">
+            <option value="dark" {{if eq .BlogCfg.AdminScheme "dark"}}selected{{end}}>Dark (Oscuro)</option>
+            <option value="midnight" {{if eq .BlogCfg.AdminScheme "midnight"}}selected{{end}}>Midnight (Medianoche)</option>
+            <option value="slate" {{if eq .BlogCfg.AdminScheme "slate"}}selected{{end}}>Slate (Pizarra)</option>
+            <option value="warm" {{if eq .BlogCfg.AdminScheme "warm"}}selected{{end}}>Warm (Cálido)</option>
+            <option value="light" {{if eq .BlogCfg.AdminScheme "light"}}selected{{end}}>Light (Claro)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Color de acento</label>
+        <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap">
+          <input type="color" id="color-picker" name="theme_color" value="{{.BlogCfg.ThemeColor}}" oninput="document.getElementById('color-text').value=this.value" style="width:60px">
+          <input type="text" id="color-text" value="{{.BlogCfg.ThemeColor}}" oninput="if(/^#[0-9a-fA-F]{6}$/.test(this.value))document.getElementById('color-picker').value=this.value" style="width:110px;font-family:var(--font-mono)">
+          <div style="display:flex;gap:0.4rem;flex-wrap:wrap">
+            <button type="button" class="swatch" style="background:#6366f1" onclick="setAccent('#6366f1')"></button>
+            <button type="button" class="swatch" style="background:#3b82f6" onclick="setAccent('#3b82f6')"></button>
+            <button type="button" class="swatch" style="background:#10b981" onclick="setAccent('#10b981')"></button>
+            <button type="button" class="swatch" style="background:#f59e0b" onclick="setAccent('#f59e0b')"></button>
+            <button type="button" class="swatch" style="background:#ef4444" onclick="setAccent('#ef4444')"></button>
+            <button type="button" class="swatch" style="background:#ec4899" onclick="setAccent('#ec4899')"></button>
+            <button type="button" class="swatch" style="background:#8b5cf6" onclick="setAccent('#8b5cf6')"></button>
+            <button type="button" class="swatch" style="background:#14b8a6" onclick="setAccent('#14b8a6')"></button>
+            <button type="button" class="swatch" style="background:#f97316" onclick="setAccent('#f97316')"></button>
+            <button type="button" class="swatch" style="background:#64748b" onclick="setAccent('#64748b')"></button>
+          </div>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary">Guardar apariencia</button>
+    </form>
+  </div>
+</div>
+<script>
+function setAccent(hex){
+  document.getElementById('color-picker').value = hex;
+  document.getElementById('color-text').value = hex;
+}
+</script>
+{{end}}
+{{template "admin_bottom" .}}

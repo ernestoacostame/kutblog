@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.Heading}} — {{.SiteTitle}}</title>
+<link rel="alternate" type="application/rss+xml" title="{{.SiteTitle}} RSS" href="/rss.xml">
+<link href="/assets/fonts.css" rel="stylesheet">
+<style>:root { --accent: {{.BlogCfg.ThemeColor}}; --accent-rgb: {{.BlogCfg.AccentRGB}}; }</style>
+<link rel="stylesheet" href="{{.ThemeCSS}}">
+</head>
+<body>
+<header class="site-header">
+  <div class="header-inner">
+    <a href="/" class="site-logo">
+      {{if .BlogCfg.SiteLogo}}<img src="{{.BlogCfg.SiteLogo}}" alt="{{.SiteTitle}}" class="site-logo-img">{{end}}
+      <span class="logo-main">{{.SiteTitle}}</span>
+    </a>
+    <button class="hamburger" id="menu-btn" aria-label="Menú" aria-expanded="false"><span></span><span></span><span></span></button>
+  </div>
+</header>
+<nav class="nav-dropdown" id="nav-dropdown" aria-hidden="true">
+  <div class="nav-list">
+    <a href="/">Home</a>
+    {{range .NavPages}}<a href="/page/{{.Slug}}">{{.Title}}</a>{{end}}
+    <a href="/rss.xml" class="nav-rss">RSS</a>
+    <a href="/admin/" class="nav-admin">Admin</a>
+  </div>
+</nav>
+<div class="site-wrap">
+  <main class="site-main">
+    <div class="search-bar">
+      <form action="/search" method="GET">
+        <input type="text" name="q" placeholder="Para Buscar oprima Enter" value="{{.Query}}">
+        <button type="submit" aria-label="Buscar"><svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="22" y2="22"/></svg></button>
+      </form>
+    </div>
+    <div class="post-list">
+      {{range .Items}}
+      <article class="post-row">
+        {{if .FeaturedImage}}<a href="/article/{{.Slug}}" class="post-thumb"><img src="{{.FeaturedImage}}" alt="{{.Title}}" loading="lazy"></a>{{end}}
+        <div class="post-row-body">
+          <h2 class="post-row-title"><a href="/article/{{.Slug}}">{{.Title}}</a></h2>
+          <div class="post-row-meta">
+            <span class="post-date">{{fmtDate .CreatedAt}}</span>
+            {{range .Categories}}<a href="/category/{{.}}" class="post-cat">{{.}}</a>{{end}}
+          </div>
+        </div>
+      </article>
+      {{end}}
+    </div>
+    {{if gt .Pages 1}}
+    <div class="pagination">
+      {{if gt .Page 1}}<a href="?page={{sub .Page 1}}" class="page-link page-nav">←</a>{{end}}
+      <span class="page-link active">{{.Page}} / {{.Pages}}</span>
+      {{if lt .Page .Pages}}<a href="?page={{add .Page 1}}" class="page-link page-nav">→</a>{{end}}
+    </div>
+    {{end}}
+  </main>
+  <aside class="site-sidebar">
+    {{if .SidebarCats}}
+    <div class="sidebar-widget">
+      <div class="widget-title">Categorías</div>
+      <div class="widget-body">
+        <ul class="cat-list">
+          {{range .SidebarCats}}<li><a href="/category/{{.Name}}">{{.Name}}</a></li>{{end}}
+        </ul>
+      </div>
+    </div>
+    {{end}}
+  </aside>
+</div>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <nav class="footer-nav">
+      <a href="/">Home</a>
+      {{range .NavPages}}<a href="/page/{{.Slug}}">{{.Title}}</a>{{end}}
+      <a href="/rss.xml" class="rss-link">RSS</a>
+      <a href="/admin/" class="admin-link">Admin</a>
+    </nav>
+    <div class="footer-text">{{if .BlogCfg.FooterText}}{{.BlogCfg.FooterText}}{{else}}© 2026 {{.SiteTitle}} | Powered by KutBlog{{end}}</div>
+  </div>
+</footer>
+<script>
+const btn = document.getElementById('menu-btn'), nav = document.getElementById('nav-dropdown');
+if (btn && nav) {
+  btn.addEventListener('click', (e) => { e.stopPropagation(); const open = nav.classList.toggle('open'); btn.classList.toggle('open', open); btn.setAttribute('aria-expanded', open); nav.setAttribute('aria-hidden', !open); });
+  document.addEventListener('click', e => { if (!btn.contains(e.target) && !nav.contains(e.target)) { nav.classList.remove('open'); btn.classList.remove('open'); } });
+}
+</script>
+</body>
+</html>

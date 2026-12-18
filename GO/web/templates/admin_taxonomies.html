@@ -1,0 +1,212 @@
+{{template "admin_top" .}}
+{{if .MsgSuccess}}<div class="alert alert-success">✓ {{.MsgSuccess}}</div>{{end}}
+{{if .MsgError}}<div class="alert alert-error">✕ {{.MsgError}}</div>{{end}}
+
+<div style="display:flex;gap:0.5rem;margin-bottom:1.25rem;flex-wrap:wrap">
+  <a href="/admin/taxonomies.php?tab=categories" class="btn {{if eq .Tab "categories"}}btn-primary{{else}}btn-secondary{{end}}">
+    📁 Categorías <span class="badge badge-gray" style="margin-left:0.35rem">{{.CatCount}}</span>
+  </a>
+  <a href="/admin/taxonomies.php?tab=tags" class="btn {{if eq .Tab "tags"}}btn-primary{{else}}btn-secondary{{end}}">
+    🏷️ Etiquetas <span class="badge badge-gray" style="margin-left:0.35rem">{{.TagCount}}</span>
+  </a>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <span class="card-title">{{.ActiveCount}} {{if eq .Tab "categories"}}Categorías{{else}}Etiquetas{{end}}</span>
+      <span style="font-size:0.84rem;color:var(--muted);margin-left:0.5rem">({{.UsedCount}} en uso · {{.UnusedCount}} futuras)</span>
+    </div>
+    <input type="search" id="tax-search" oninput="filterTaxonomies(this.value)" placeholder="Filtrar..." style="max-width:220px;padding:0.38rem 0.7rem;font-size:0.85rem">
+  </div>
+  {{if not .Terms}}
+    <div class="card-body" style="text-align:center;color:var(--muted);padding:3rem">
+      <div style="font-size:2rem;margin-bottom:0.75rem">{{if eq .Tab "categories"}}📁{{else}}🏷️{{end}}</div>
+      <div style="margin-bottom:1.25rem">No hay {{if eq .Tab "categories"}}categorías{{else}}etiquetas{{end}} registradas todavía.</div>
+      <button type="button" class="btn btn-primary" onclick="openNewModal()">+ Crear {{if eq .Tab "categories"}}categoría{{else}}etiqueta{{end}}</button>
+    </div>
+  {{else}}
+  <table class="table" id="tax-table">
+    <thead>
+      <tr>
+        <th>Nombre</th>
+        <th>Slug / Ruta</th>
+        <th>Descripción</th>
+        <th>Artículos</th>
+        <th style="text-align:right">Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Terms}}
+      <tr class="tax-row" data-name="{{.Name}} {{.Slug}} {{.Description}}">
+        <td>
+          <span style="margin-right:0.35rem">{{if eq $.Tab "categories"}}📁{{else}}🏷️{{end}}</span>
+          <strong>{{.Name}}</strong>
+          {{if eq .Count 0}}<span class="badge badge-purple" style="margin-left:0.4rem">Futura</span>{{end}}
+        </td>
+        <td style="font-family:var(--font-mono);font-size:0.82rem;color:var(--muted)"><code>/{{if eq $.Tab "categories"}}category{{else}}tag{{end}}/{{.Slug}}</code></td>
+        <td style="color:var(--text2);font-size:0.88rem;max-width:260px">{{if .Description}}{{.Description}}{{else}}<span style="color:var(--muted)">—</span>{{end}}</td>
+        <td>
+          {{if gt .Count 0}}
+            <a href="/admin/articles.php?{{if eq $.Tab "categories"}}category{{else}}tag{{end}}={{.Name}}" class="badge badge-green">{{.Count}} {{if eq .Count 1}}post{{else}}posts{{end}} ↗</a>
+          {{else}}
+            <span class="badge badge-gray">0 posts</span>
+          {{end}}
+        </td>
+        <td style="text-align:right">
+          <div style="display:inline-flex;gap:0.35rem">
+            <a href="/{{if eq $.Tab "categories"}}category{{else}}tag{{end}}/{{.Slug}}" target="_blank" class="btn btn-secondary btn-sm" title="Ver en el blog">↗</a>
+            <button type="button" class="btn btn-secondary btn-sm" onclick='openEditModal({{.NameJSON}}, {{.SlugJSON}}, {{.DescJSON}})'>Editar</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick='openMergeModal({{.NameJSON}})'>Fusionar</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick='openDeleteModal({{.NameJSON}}, {{.Count}})'>✕</button>
+          </div>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{end}}
+</div>
+
+<!-- Modal Crear / Editar -->
+<div class="modal-backdrop" id="modal-tax-form">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span class="modal-title" id="tax-form-title">Nueva</span>
+      <button type="button" class="modal-close" onclick="closeModals()">✕</button>
+    </div>
+    <form method="POST" action="/admin/taxonomies.php?tab={{.Tab}}">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="action" value="save">
+      <input type="hidden" name="tax_type" value="{{.Tab}}">
+      <input type="hidden" name="original_name" id="tax-original-name" value="">
+      <div class="modal-body">
+        <div id="tax-rename-warn" class="alert alert-error" style="display:none;font-size:0.84rem">
+          Renombrar actualizará automáticamente todos los artículos y páginas que usen este término.
+        </div>
+        <div class="form-group">
+          <label class="form-label">Nombre *</label>
+          <input type="text" name="name" id="tax-name" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Slug (opcional)</label>
+          <input type="text" name="slug" id="tax-slug" placeholder="se-genera-automaticamente">
+        </div>
+        <div class="form-group" style="margin-bottom:0">
+          <label class="form-label">Descripción</label>
+          <textarea name="description" id="tax-desc" rows="3"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModals()">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal Fusionar -->
+<div class="modal-backdrop" id="modal-tax-merge">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span class="modal-title">Fusionar término</span>
+      <button type="button" class="modal-close" onclick="closeModals()">✕</button>
+    </div>
+    <form method="POST" action="/admin/taxonomies.php?tab={{.Tab}}">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="action" value="merge">
+      <input type="hidden" name="tax_type" value="{{.Tab}}">
+      <input type="hidden" name="source_name" id="merge-source-name" value="">
+      <div class="modal-body">
+        <p style="font-size:0.9rem;color:var(--text2);margin-bottom:1rem">
+          Todos los artículos y páginas con <strong id="merge-source-label"></strong> se moverán al término de destino y el origen será eliminado.
+        </p>
+        <div class="form-group" style="margin-bottom:0">
+          <label class="form-label">Término de destino</label>
+          <select name="target_name" id="merge-target-select" required>
+            {{range .Terms}}<option value="{{.Name}}">{{.Name}} ({{.Count}})</option>{{end}}
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModals()">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Fusionar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal Eliminar -->
+<div class="modal-backdrop" id="modal-tax-delete">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span class="modal-title">Eliminar término</span>
+      <button type="button" class="modal-close" onclick="closeModals()">✕</button>
+    </div>
+    <form method="POST" action="/admin/taxonomies.php?tab={{.Tab}}">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="action" value="delete">
+      <input type="hidden" name="tax_type" value="{{.Tab}}">
+      <input type="hidden" name="name" id="delete-name" value="">
+      <div class="modal-body">
+        <p style="font-size:0.92rem;margin-bottom:1rem">¿Seguro que deseas eliminar <strong id="delete-label"></strong>?</p>
+        <label id="delete-unlink-wrap" style="display:flex;align-items:center;gap:0.5rem;font-size:0.88rem;cursor:pointer">
+          <input type="checkbox" name="remove_from_posts" value="1" checked>
+          <span>Quitar también de todos los artículos y páginas que lo usen (<span id="delete-count">0</span>)</span>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModals()">Cancelar</button>
+        <button type="submit" class="btn btn-danger">Eliminar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+function filterTaxonomies(q){
+  q = (q || '').toLowerCase();
+  document.querySelectorAll('.tax-row').forEach(function(r){
+    r.style.display = (r.getAttribute('data-name') || '').toLowerCase().indexOf(q) !== -1 ? '' : 'none';
+  });
+}
+function showModal(id){ document.getElementById(id).classList.add('open'); }
+function closeModals(){ document.querySelectorAll('.modal-backdrop').forEach(function(m){ m.classList.remove('open'); }); }
+function openNewModal(){
+  document.getElementById('tax-form-title').textContent = '{{if eq .Tab "categories"}}Nueva categoría{{else}}Nueva etiqueta{{end}}';
+  document.getElementById('tax-original-name').value = '';
+  document.getElementById('tax-name').value = '';
+  document.getElementById('tax-slug').value = '';
+  document.getElementById('tax-desc').value = '';
+  document.getElementById('tax-rename-warn').style.display = 'none';
+  showModal('modal-tax-form');
+}
+function openEditModal(name, slug, desc){
+  document.getElementById('tax-form-title').textContent = 'Editar: ' + name;
+  document.getElementById('tax-original-name').value = name;
+  document.getElementById('tax-name').value = name;
+  document.getElementById('tax-slug').value = slug || '';
+  document.getElementById('tax-desc').value = desc || '';
+  document.getElementById('tax-rename-warn').style.display = 'block';
+  showModal('modal-tax-form');
+}
+function openMergeModal(name){
+  document.getElementById('merge-source-name').value = name;
+  document.getElementById('merge-source-label').textContent = name;
+  var sel = document.getElementById('merge-target-select');
+  for(var i=0;i<sel.options.length;i++){
+    sel.options[i].disabled = (sel.options[i].value === name);
+    if(!sel.options[i].disabled && sel.value === name) sel.selectedIndex = i;
+  }
+  showModal('modal-tax-merge');
+}
+function openDeleteModal(name, count){
+  document.getElementById('delete-name').value = name;
+  document.getElementById('delete-label').textContent = name;
+  document.getElementById('delete-count').textContent = count;
+  document.getElementById('delete-unlink-wrap').style.display = count > 0 ? 'flex' : 'none';
+  showModal('modal-tax-delete');
+}
+document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closeModals(); });
+</script>
+{{template "admin_bottom" .}}

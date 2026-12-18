@@ -1,0 +1,283 @@
+{{template "admin_top" .}}
+{{if .MsgSuccess}}<div class="alert alert-success">✓ {{.MsgSuccess}}</div>{{end}}
+{{if .MsgError}}<div class="alert alert-error">✕ {{.MsgError}}</div>{{end}}
+
+<div style="display:flex;gap:0.5rem;margin-bottom:1.25rem;flex-wrap:wrap">
+  <a href="/admin/newsletter.php?tab=subscribers" class="btn {{if eq .Tab "subscribers"}}btn-primary{{else}}btn-secondary{{end}}">Suscriptores ({{.Confirmed}} activos)</a>
+  <a href="/admin/newsletter.php?tab=send" class="btn {{if eq .Tab "send"}}btn-primary{{else}}btn-secondary{{end}}">Enviar Boletín</a>
+  <a href="/admin/newsletter.php?tab=smtp" class="btn {{if eq .Tab "smtp"}}btn-primary{{else}}btn-secondary{{end}}">Configuración SMTP</a>
+  <a href="/admin/newsletter.php?tab=security" class="btn {{if eq .Tab "security"}}btn-primary{{else}}btn-secondary{{end}}">Anti-Spam 🛡️</a>
+</div>
+
+{{if eq .Tab "subscribers"}}
+<div class="stats-grid">
+  <div class="stat-card"><div class="stat-label">Confirmados</div><div class="stat-value" style="color:var(--green)">{{.Confirmed}}</div></div>
+  <div class="stat-card"><div class="stat-label">Pendientes (Opt-in)</div><div class="stat-value" style="color:var(--yellow)">{{.Pending}}</div></div>
+  <div class="stat-card"><div class="stat-label">Cancelados</div><div class="stat-value" style="color:var(--red)">{{.Unsubscribed}}</div></div>
+  <div class="stat-card"><div class="stat-label">Total Registrados</div><div class="stat-value accent">{{.Total}}</div></div>
+</div>
+
+<div class="card">
+  <div class="card-header"><span class="card-title">Añadir Suscriptor Manualmente</span></div>
+  <div class="card-body">
+    <form method="POST" action="/admin/newsletter.php?tab=subscribers" style="display:grid;grid-template-columns:1fr 1.2fr auto;gap:0.75rem;align-items:end">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="action" value="add_subscriber">
+      <div><label class="form-label">Nombre</label><input type="text" name="name" placeholder="Opcional"></div>
+      <div><label class="form-label">Email *</label><input type="email" name="email" required placeholder="lector@ejemplo.com"></div>
+      <button type="submit" class="btn btn-primary">+ Añadir</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap">
+      <span class="card-title">Lista de Suscriptores</span>
+      <span id="sub-visible-count" class="badge badge-gray">{{.Total}} visibles</span>
+    </div>
+    <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap">
+      <input type="search" id="sub-search" oninput="filterSubs()" placeholder="Buscar email o nombre..." style="width:200px;padding:0.35rem 0.65rem;font-size:0.84rem">
+      <select id="sub-status-filter" onchange="filterSubs()" style="width:auto;padding:0.35rem 0.65rem;font-size:0.84rem">
+        <option value="all">Todos los estados</option>
+        <option value="confirmed">Confirmados</option>
+        <option value="pending">Pendientes</option>
+        <option value="unsubscribed">Cancelados</option>
+      </select>
+      {{if gt .Pending 0}}
+      <form method="POST" action="/admin/newsletter.php?tab=subscribers" style="display:inline" onsubmit="return confirm('¿Eliminar todos los suscriptores pendientes?')">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="action" value="purge_pending">
+        <button type="submit" class="btn btn-danger btn-sm">Limpiar pendientes ({{.Pending}})</button>
+      </form>
+      {{end}}
+    </div>
+  </div>
+  <form method="POST" action="/admin/newsletter.php?tab=subscribers" id="sub-bulk-form">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="action" value="bulk_delete">
+    <div style="padding:0.6rem 1.25rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between">
+      <button type="button" class="btn btn-secondary btn-sm" onclick="markPendingSubs()">Marcar pendientes</button>
+      <button type="submit" class="btn btn-danger btn-sm" id="sub-bulk-del-btn" onclick="return confirm('¿Eliminar los suscriptores seleccionados?')">Eliminar seleccionados</button>
+    </div>
+    <table class="table">
+      <thead>
+        <tr>
+          <th style="width:36px"><input type="checkbox" id="sub-select-all" onclick="document.querySelectorAll('.sub-cb').forEach(c=>{if(c.closest('tr').style.display!=='none')c.checked=this.checked})"></th>
+          <th>Suscriptor</th>
+          <th>Estado</th>
+          <th>Fecha de Registro</th>
+          <th style="text-align:right">Acción</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Subscribers}}
+        <tr class="sub-row" data-search="{{.email}} {{.name}}" data-status="{{.status}}">
+          <td><input type="checkbox" name="emails[]" value="{{.email}}" class="sub-cb"></td>
+          <td>
+            {{if .name}}<div style="font-weight:600">{{.name}}</div>{{end}}
+            <div style="font-size:0.86rem;color:var(--text2)">{{.email}}</div>
+          </td>
+          <td>
+            {{if eq .status "confirmed"}}<span class="badge badge-green">✓ Confirmado</span>
+            {{else if eq .status "pending"}}<span class="badge badge-yellow">⏳ Pendiente</span>
+            {{else}}<span class="badge badge-red">Cancelado</span>{{end}}
+          </td>
+          <td style="color:var(--muted);font-size:0.85rem">{{.created_at}}</td>
+          <td style="text-align:right">
+            <button type="button" class="btn btn-danger btn-sm" onclick="deleteSingleSub('{{.email}}')">Eliminar</button>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </form>
+</div>
+
+<form method="POST" action="/admin/newsletter.php?tab=subscribers" id="single-del-form" style="display:none">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="action" value="delete_one">
+  <input type="hidden" name="email" id="single-del-email">
+</form>
+
+<!-- Import CSV Modal -->
+<div class="modal-backdrop" id="modal-import-csv">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span class="modal-title">Importar suscriptores (CSV)</span>
+      <button type="button" class="modal-close" onclick="document.getElementById('modal-import-csv').classList.remove('open')">✕</button>
+    </div>
+    <form method="POST" action="/admin/newsletter.php?tab=subscribers" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="action" value="import_csv">
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">Archivo CSV (email, nombre)</label>
+          <input type="file" name="csv_file" accept=".csv,.txt">
+        </div>
+        <div class="form-group">
+          <label class="form-label">O pega líneas CSV aquí</label>
+          <textarea name="csv_text" rows="5" placeholder="ana@ejemplo.com, Ana&#10;luis@ejemplo.com, Luis"></textarea>
+        </div>
+        <label style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.5rem;font-size:0.88rem">
+          <input type="checkbox" name="auto_confirm" value="1" checked> Marcar como confirmados automáticamente
+        </label>
+        <label style="display:flex;align-items:center;gap:0.5rem;font-size:0.88rem">
+          <input type="checkbox" name="update_existing" value="1"> Actualizar existentes
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="document.getElementById('modal-import-csv').classList.remove('open')">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Importar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+function filterSubs(){
+  var q = (document.getElementById('sub-search').value || '').toLowerCase();
+  var st = document.getElementById('sub-status-filter').value;
+  var vis = 0;
+  document.querySelectorAll('.sub-row').forEach(function(r){
+    var matchQ = !q || (r.getAttribute('data-search') || '').toLowerCase().indexOf(q) !== -1;
+    var matchS = st === 'all' || r.getAttribute('data-status') === st;
+    var show = matchQ && matchS;
+    r.style.display = show ? '' : 'none';
+    if(show) vis++;
+  });
+  document.getElementById('sub-visible-count').textContent = vis + ' visibles';
+}
+function markPendingSubs(){
+  document.querySelectorAll('.sub-row').forEach(function(r){
+    if(r.getAttribute('data-status') === 'pending') r.querySelector('.sub-cb').checked = true;
+  });
+}
+function deleteSingleSub(email){
+  if(!confirm('¿Eliminar a ' + email + '?')) return;
+  document.getElementById('single-del-email').value = email;
+  document.getElementById('single-del-form').submit();
+}
+</script>
+{{end}}
+
+{{if eq .Tab "send"}}
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header"><span class="card-title">Enviar Artículo o Campaña</span></div>
+    <div class="card-body">
+      <p style="font-size:0.88rem;color:var(--muted);margin-bottom:1rem">Se enviará a <strong>{{.Confirmed}}</strong> suscriptores confirmados.</p>
+      <form method="POST" action="/admin/newsletter.php?tab=send">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="action" value="send_article">
+        <div class="form-group">
+          <label class="form-label">Seleccionar artículo publicado (opcional)</label>
+          <select name="article_slug" id="send-article-sel" onchange="updateArticlePreview()">
+            <option value="">— Campaña personalizada —</option>
+            {{range .Articles}}<option value="{{.Slug}}">{{.Title}}</option>{{end}}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Asunto del correo</label>
+          <input type="text" name="subject" id="send-subject" placeholder="Nuevo artículo en el blog">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Contenido HTML (si no seleccionas artículo)</label>
+          <textarea name="body" rows="6" placeholder="<h2>Hola...</h2>"></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary" onclick="return confirm('¿Enviar boletín a {{.Confirmed}} suscriptores?')">Enviar boletín</button>
+      </form>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header"><span class="card-title">Vista previa del correo</span></div>
+    <div class="card-body" style="padding:0">
+      <iframe id="preview-frame" sandbox="allow-same-origin" style="width:100%;height:420px;border:none;background:#fff"></iframe>
+    </div>
+  </div>
+</div>
+<script>
+var postPreviews = {{.PreviewsJSON}};
+function updateArticlePreview(){
+  var sl = document.getElementById('send-article-sel').value;
+  var fr = document.getElementById('preview-frame');
+  var html = postPreviews[sl] || '<p style="font-family:sans-serif;color:#666;padding:1.5rem">Selecciona un artículo para ver la vista previa.</p>';
+  fr.srcdoc = '<div style="font-family:sans-serif;padding:1.5rem;max-width:600px;margin:0 auto">' + html + '</div>';
+}
+updateArticlePreview();
+</script>
+{{end}}
+
+{{if eq .Tab "smtp"}}
+<div class="card">
+  <div class="card-header"><span class="card-title">Configuración del Servidor SMTP</span></div>
+  <div class="card-body">
+    <form method="POST" action="/admin/newsletter.php?tab=smtp">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="action" value="save_smtp">
+      <label style="display:flex;align-items:center;gap:0.5rem;margin-bottom:1.25rem;font-weight:600">
+        <input type="checkbox" name="smtp_enabled" value="1" {{if .SMTP.enabled}}checked{{end}}> Activar envío por SMTP
+      </label>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Servidor SMTP (Host)</label><input type="text" name="smtp_host" value="{{.SMTP.host}}"></div>
+        <div class="form-group"><label class="form-label">Puerto</label><input type="number" name="smtp_port" value="{{if .SMTP.port}}{{.SMTP.port}}{{else}}587{{end}}"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Seguridad</label>
+          <select name="smtp_secure">
+            <option value="tls" {{if eq .SMTP.secure "tls"}}selected{{end}}>STARTTLS (587)</option>
+            <option value="ssl" {{if eq .SMTP.secure "ssl"}}selected{{end}}>SSL/TLS (465)</option>
+            <option value="none" {{if eq .SMTP.secure "none"}}selected{{end}}>Ninguna</option>
+          </select>
+        </div>
+        <div class="form-group"><label class="form-label">Usuario SMTP</label><input type="text" name="smtp_user" value="{{.SMTP.user}}"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Contraseña SMTP</label><input type="password" name="smtp_pass" value="{{.SMTP.pass}}"></div>
+        <div class="form-group"><label class="form-label">Nombre remitente</label><input type="text" name="smtp_from_name" value="{{.SMTP.from_name}}"></div>
+      </div>
+      <div class="form-group"><label class="form-label">Email remitente</label><input type="email" name="smtp_from_email" value="{{.SMTP.from_email}}"></div>
+      <button type="submit" class="btn btn-primary">Guardar configuración SMTP</button>
+    </form>
+  </div>
+</div>
+{{end}}
+
+{{if eq .Tab "security"}}
+<div class="card">
+  <div class="card-header"><span class="card-title">Protección Anti-Spam (Newsletter)</span></div>
+  <div class="card-body">
+    <form method="POST" action="/admin/newsletter.php?tab=security">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="action" value="save_security">
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Dificultad Proof-of-Work (0 = desactivado)</label><input type="number" name="pow_difficulty" value="{{if .Security.pow_difficulty}}{{.Security.pow_difficulty}}{{else}}0{{end}}"></div>
+        <div class="form-group"><label class="form-label">Tiempo mínimo de envío (seg)</label><input type="number" name="min_submit_seconds" value="{{if .Security.min_submit_seconds}}{{.Security.min_submit_seconds}}{{else}}2{{end}}"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Límite por IP (10 min)</label><input type="number" name="ip_rate_limit" value="{{if .Security.ip_rate_limit}}{{.Security.ip_rate_limit}}{{else}}5{{end}}"></div>
+        <div class="form-group"><label class="form-label">Límite global (10 min / 1 h)</label>
+          <div style="display:flex;gap:0.5rem">
+            <input type="number" name="global_rate_10m" value="{{if .Security.global_rate_10m}}{{.Security.global_rate_10m}}{{else}}50{{end}}">
+            <input type="number" name="global_rate_1h" value="{{if .Security.global_rate_1h}}{{.Security.global_rate_1h}}{{else}}150{{end}}">
+          </div>
+        </div>
+      </div>
+      <label style="display:flex;align-items:center;gap:0.5rem;margin-bottom:1rem">
+        <input type="checkbox" name="block_disposable" value="1" {{if .Security.block_disposable}}checked{{end}}> Bloquear dominios de correo temporal
+      </label>
+      <div class="form-group"><label class="form-label">Dominios bloqueados adicionales (uno por línea)</label><textarea name="blocked_domains" rows="3">{{.Security.blocked_domains}}</textarea></div>
+      <label style="display:flex;align-items:center;gap:0.5rem;margin-bottom:1rem">
+        <input type="checkbox" name="turnstile_enabled" value="1" {{if .Security.turnstile_enabled}}checked{{end}}> Activar Cloudflare Turnstile
+      </label>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Turnstile Site Key</label><input type="text" name="turnstile_site_key" value="{{.Security.turnstile_site_key}}"></div>
+        <div class="form-group"><label class="form-label">Turnstile Secret Key</label><input type="password" name="turnstile_secret_key" value="{{.Security.turnstile_secret_key}}"></div>
+      </div>
+      <button type="submit" class="btn btn-primary">Guardar ajustes Anti-Spam</button>
+    </form>
+  </div>
+</div>
+{{end}}
+{{template "admin_bottom" .}}
