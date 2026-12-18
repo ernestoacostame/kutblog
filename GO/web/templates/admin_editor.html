@@ -19,8 +19,7 @@
           <div class="desk-chrome-left">
             <a href="/admin/{{.ContentType}}.php" class="desk-chrome-back">← {{if eq .ContentType "pages"}}{{tr
               .AdminLang "nav_pages"}}{{else}}{{tr .AdminLang "nav_articles"}}{{end}}</a>
-            <span class="sheet-status-pill {{if eq .Item.Status " published"}}pub{{else if eq .Item.Status "scheduled"
-              }}scheduled{{else}}draft{{end}}" id="desk-status-pill">
+            <span class="sheet-status-pill {{if eq .Item.Status "published"}}pub{{else if eq .Item.Status "scheduled"}}scheduled{{else}}draft{{end}}" id="desk-status-pill">
               {{if eq .Item.Status "published"}}{{tr .AdminLang "status_published"}}{{else if eq .Item.Status
               "scheduled"}}{{tr .AdminLang "status_scheduled"}}{{else}}{{tr .AdminLang "status_draft"}}{{end}}
             </span>
@@ -33,7 +32,7 @@
               <button type="button" class="mode-btn" id="btn-mode-markdown" data-mode="markdown">Markdown</button>
             </div>
             {{if and .Item.Slug (eq .Item.Status "published")}}
-            <a href="/{{if eq .ContentType " pages"}}page{{else}}article{{end}}/{{.Item.Slug}}" target="_blank"
+            <a href="/{{if eq .ContentType "pages"}}page{{else}}article{{end}}/{{.Item.Slug}}" target="_blank"
               class="btn btn-secondary btn-sm">{{tr .AdminLang "editor_view_live"}}</a>
             {{end}}
             <button type="button" class="btn btn-secondary btn-sm" id="preview-btn">{{if eq .AdminLang
@@ -45,7 +44,7 @@
 
         <div class="desk-title-wrap">
           <input type="text" name="title" id="post-title" class="desk-title-input" value="{{.Item.Title}}"
-            placeholder="{{if eq .ContentType " pages"}}Título de la página...{{else}}Título del artículo...{{end}}"
+            placeholder="{{if eq .ContentType "pages"}}Título de la página...{{else}}Título del artículo...{{end}}"
             required autocomplete="off">
         </div>
 
@@ -336,8 +335,7 @@
     <aside class="editor-sidebar editor-sidebar-sheet">
       <div class="sheet-head">
         <span>{{if eq .AdminLang "en"}}Properties{{else}}Propiedades{{end}}</span>
-        <span class="sheet-status-pill {{if eq .Item.Status " published"}}pub{{else if eq .Item.Status "scheduled"
-          }}scheduled{{else}}draft{{end}}" id="sheet-header-pill">
+        <span class="sheet-status-pill {{if eq .Item.Status "published"}}pub{{else if eq .Item.Status "scheduled"}}scheduled{{else}}draft{{end}}" id="sheet-header-pill">
           {{if eq .Item.Status "published"}}{{tr .AdminLang "status_published"}}{{else if eq .Item.Status
           "scheduled"}}{{tr .AdminLang "status_scheduled"}}{{else}}{{tr .AdminLang "status_draft"}}{{end}}
         </span>
@@ -346,19 +344,19 @@
       <div class="sheet-group">
         <label class="sheet-label">{{tr .AdminLang "panel_status"}}</label>
         <div class="sheet-segmented">
-          <label class="sheet-seg-item {{if or (eq .Item.Status " draft") (not .Item.Status)}}active{{end}}">
+          <label class="sheet-seg-item {{if or (eq .Item.Status "draft") (not .Item.Status)}}active{{end}}">
             <input type="radio" name="status_radio" value="draft" class="sheet-seg-radio" {{if or (eq
               .Item.Status "draft" ) (not .Item.Status)}}checked{{end}}>
             <span class="sheet-dot draft"></span>
             <span>{{tr .AdminLang "status_draft"}}</span>
           </label>
-          <label class="sheet-seg-item {{if eq .Item.Status " scheduled"}}active{{end}}">
+          <label class="sheet-seg-item {{if eq .Item.Status "scheduled"}}active{{end}}">
             <input type="radio" name="status_radio" value="scheduled" class="sheet-seg-radio" {{if eq
               .Item.Status "scheduled" }}checked{{end}}>
             <span class="sheet-dot scheduled"></span>
             <span>{{tr .AdminLang "status_scheduled"}}</span>
           </label>
-          <label class="sheet-seg-item {{if eq .Item.Status " published"}}active{{end}}">
+          <label class="sheet-seg-item {{if eq .Item.Status "published"}}active{{end}}">
             <input type="radio" name="status_radio" value="published" class="sheet-seg-radio" {{if eq
               .Item.Status "published" }}checked{{end}}>
             <span class="sheet-dot pub"></span>
@@ -875,16 +873,16 @@
 
 <script>
   window.KUTBLOG_EDITOR = {
-    isNew: {{.IsNew }},
-  type: { {.ContentType } },
-  slug: { {.Item.Slug } },
-  baseUrl: { {.BaseURL } },
-  csrf: { {.CSRF } },
-  kutpodUrl: "",
-    contentFormat: { {.ContentFormat } },
-  initialHtml: { {.InitialHTML } },
-  initialMarkdown: { {.InitialMarkdown } }
-};
+    isNew: {{.IsNew}},
+    type: {{.ContentType}},
+    slug: {{.Item.Slug}},
+    baseUrl: {{.BaseURL}},
+    csrf: {{.CSRF}},
+    kutpodUrl: "",
+    contentFormat: {{.ContentFormat}},
+    initialHtml: {{.InitialHTML}},
+    initialMarkdown: {{.InitialMarkdown}}
+  };
 </script>
 <script src="/static/editor_desk.js?v=2"></script>
 {{template "admin_bottom" .}}

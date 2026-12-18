@@ -230,6 +230,36 @@ func (app *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch p {
+	case "/favicon.ico", "/favicon.svg":
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		if app.blogCfg.SiteFavicon != "" {
+			rel := strings.TrimPrefix(app.blogCfg.SiteFavicon, "/")
+			fp := filepath.Join(app.svcCfg.DataDir, filepath.Clean(rel))
+			if strings.HasPrefix(fp, app.svcCfg.DataDir) {
+				if _, err := os.Stat(fp); err == nil {
+					http.ServeFile(w, r, fp)
+					return
+				}
+			}
+		}
+		candidates := []string{
+			filepath.Join(app.svcCfg.DataDir, "favicon.ico"),
+			filepath.Join(app.svcCfg.DataDir, "media", "favicon", "default.ico"),
+		}
+		if p == "/favicon.svg" {
+			candidates = append([]string{
+				filepath.Join(app.svcCfg.DataDir, "favicon.svg"),
+				filepath.Join(app.svcCfg.DataDir, "media", "favicon", "default.svg"),
+			}, candidates...)
+		}
+		for _, fp := range candidates {
+			if _, err := os.Stat(fp); err == nil {
+				http.ServeFile(w, r, fp)
+				return
+			}
+		}
+		http.NotFound(w, r)
+		return
 	case "/sitemap.xml":
 		app.handleSitemap(w, r)
 		return
