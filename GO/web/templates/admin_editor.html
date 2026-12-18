@@ -257,70 +257,174 @@
 
 <!-- Image Insert Modal -->
 <div id="image-insert-modal" class="image-modal-backdrop" style="display:none;">
-  <div class="image-modal-card">
-    <div class="image-modal-head">
-      <span>Insertar imagen</span>
-      <button type="button" class="modal-close" onclick="closeImageInsertModal()">✕</button>
+<!-- Modal: Insertar Imagen (Cargar ordenador / Biblioteca / URL) -->
+<div id="image-insert-modal" class="image-modal-backdrop" style="display:none;" onclick="if(event.target===this)closeImageInsertModal()">
+  <div class="image-modal-card" role="dialog" aria-modal="true" aria-labelledby="image-modal-heading">
+    <div class="image-modal-header">
+      <div class="image-modal-title-wrap">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+          <circle cx="8.5" cy="8.5" r="1.5"></circle>
+          <polyline points="21 15 16 10 5 21"></polyline>
+        </svg>
+        <h3 id="image-modal-heading">Insertar imagen</h3>
+      </div>
+      <button type="button" class="image-modal-close" onclick="closeImageInsertModal()" aria-label="Cerrar">✕</button>
     </div>
+
     <div class="image-modal-nav">
-      <button type="button" id="tab-btn-upload" class="active" onclick="switchImgTab('upload')">Subir</button>
-      <button type="button" id="tab-btn-library" onclick="switchImgTab('library')">Biblioteca</button>
-      <button type="button" id="tab-btn-url" onclick="switchImgTab('url')">Desde URL</button>
+      <button type="button" id="tab-btn-upload" class="img-tab-btn active" onclick="switchImageModalTab('upload')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span>Cargar del ordenador</span>
+      </button>
+      <button type="button" id="tab-btn-library" class="img-tab-btn" onclick="switchImageModalTab('library')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+        <span>Biblioteca</span>
+      </button>
+      <button type="button" id="tab-btn-url" class="img-tab-btn" onclick="switchImageModalTab('url')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+        <span>Enlace URL</span>
+      </button>
     </div>
-    <div class="image-modal-body">
-      <div id="img-panel-upload">
-        <div id="img-dropzone" class="img-dropzone" onclick="document.getElementById('img-file-input').click()">
-          Haz clic o arrastra una imagen aquí
-          <input type="file" id="img-file-input" accept="image/*" style="display:none">
+
+    <div class="img-tab-panel" id="img-panel-upload">
+      <div id="img-dropzone" class="img-dropzone">
+        <input type="file" id="img-file-input" accept="image/*" style="display:none">
+        <div class="img-drop-icon">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
         </div>
-        <div class="form-group" style="margin-top:0.75rem"><label class="form-label">Texto ALT</label><input type="text"
-            id="img-upload-alt"></div>
-        <button type="button" id="img-upload-submit-btn" class="btn btn-primary">Insertar imagen</button>
+        <div class="img-drop-title">Arrastra una imagen aquí o <span style="cursor:pointer;" onclick="document.getElementById('img-file-input').click()">haz clic para examinar</span></div>
+        <div class="img-drop-hint">Formatos: JPG, PNG, WebP, GIF, SVG, AVIF (hasta 10 MB)</div>
       </div>
-      <div id="img-panel-library" style="display:none;">
-        <input type="search" id="img-lib-search" placeholder="Buscar en biblioteca..." style="margin-bottom:0.75rem">
-        <div id="img-lib-grid" class="img-lib-grid"></div>
-        <div class="form-group" style="margin-top:0.75rem"><label class="form-label">Texto ALT</label><input type="text"
-            id="img-lib-alt"></div>
-        <button type="button" id="img-lib-submit-btn" class="btn btn-primary">Insertar seleccionada</button>
+
+      <div id="img-upload-selected" class="img-selected-preview" style="display:none;">
+        <div class="img-selected-thumb-wrap">
+          <img id="img-upload-preview" src="" alt="Vista previa">
+        </div>
+        <div class="img-selected-info">
+          <div id="img-upload-filename" class="img-selected-name"></div>
+          <div id="img-upload-filesize" class="img-selected-meta"></div>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="resetUploadTab()" style="margin-top:5px;font-size:0.78rem;padding:2px 8px;">Cambiar imagen</button>
+        </div>
       </div>
-      <div id="img-panel-url" style="display:none;">
-        <div class="form-group"><label class="form-label">URL de la imagen</label><input type="url" id="img-url-input"
-            placeholder="https://..."></div>
-        <div id="img-url-preview-wrap" style="display:none;margin-bottom:0.75rem"><img id="img-url-preview"
-            style="max-height:160px;border-radius:6px"></div>
-        <div class="form-group"><label class="form-label">Texto ALT</label><input type="text" id="img-url-alt"></div>
-        <button type="button" id="img-url-submit-btn" class="btn btn-primary">Insertar URL</button>
+
+      <div class="img-form-group" style="margin-top: 1rem;">
+        <label for="img-upload-alt" class="img-form-label">Texto alternativo (alt)</label>
+        <input type="text" id="img-upload-alt" class="img-form-control" placeholder="Describe la imagen para accesibilidad y SEO">
+      </div>
+
+      <div id="img-upload-status" class="img-status-msg" style="display:none;"></div>
+
+      <div class="img-modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeImageInsertModal()">Cancelar</button>
+        <button type="button" id="img-upload-submit-btn" class="btn btn-primary" onclick="submitUploadTab()" disabled>Subir e insertar</button>
+      </div>
+    </div>
+
+    <div class="img-tab-panel" id="img-panel-library" style="display:none;">
+      <div class="img-lib-toolbar">
+        <input type="text" id="img-lib-search" class="img-form-control" placeholder="Buscar por nombre de archivo..." oninput="filterMediaLibrary(this.value)">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="loadMediaLibrary(true)" title="Recargar biblioteca">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        </button>
+      </div>
+
+      <div id="img-lib-grid" class="img-lib-grid"></div>
+
+      <div class="img-form-group" style="margin-top: 0.85rem;">
+        <label for="img-lib-alt" class="img-form-label">Texto alternativo (alt)</label>
+        <input type="text" id="img-lib-alt" class="img-form-control" placeholder="Descripción de la imagen seleccionada">
+      </div>
+
+      <div class="img-modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeImageInsertModal()">Cancelar</button>
+        <button type="button" id="img-lib-submit-btn" class="btn btn-primary" onclick="submitLibraryTab()" disabled>Insertar imagen seleccionada</button>
+      </div>
+    </div>
+
+    <div class="img-tab-panel" id="img-panel-url" style="display:none;">
+      <div class="img-form-group">
+        <label for="img-url-input" class="img-form-label">URL de la imagen *</label>
+        <input type="url" id="img-url-input" class="img-form-control" placeholder="https://ejemplo.com/imagen.jpg" oninput="previewUrlImage(this.value)">
+      </div>
+
+      <div class="img-form-group" style="margin-top: 0.85rem;">
+        <label for="img-url-alt" class="img-form-label">Texto alternativo (alt)</label>
+        <input type="text" id="img-url-alt" class="img-form-control" placeholder="Descripción de la imagen">
+      </div>
+
+      <div id="img-url-preview-wrap" class="img-url-preview-box" style="display:none;">
+        <img id="img-url-preview-el" src="" alt="Vista previa" onload="document.getElementById('img-url-preview-wrap').style.display='flex'" onerror="document.getElementById('img-url-preview-wrap').style.display='none'">
+      </div>
+
+      <div class="img-modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeImageInsertModal()">Cancelar</button>
+        <button type="button" id="img-url-submit-btn" class="btn btn-primary" onclick="submitUrlTab()">Insertar imagen</button>
       </div>
     </div>
   </div>
 </div>
 
-<!-- Gallery Builder Modal -->
-<div id="gallery-builder-modal" class="image-modal-backdrop" style="display:none;">
-  <div class="image-modal-card">
-    <div class="image-modal-head">
-      <span>Constructor de galería</span>
-      <button type="button" class="modal-close" onclick="closeGalleryBuilderModal()">✕</button>
+<!-- Modal: Constructor de Galería de Imágenes (Cuadrícula o Carrusel) -->
+<div id="gallery-builder-modal" class="image-modal-backdrop" style="display:none;" onclick="if(event.target===this)closeGalleryBuilderModal()">
+  <div class="image-modal-card" style="width: 860px; max-height: 90vh;" role="dialog" aria-modal="true" aria-labelledby="gallery-modal-heading">
+    <div class="image-modal-header">
+      <div class="image-modal-title-wrap">
+        <span style="font-size: 1.3rem;">⊞</span>
+        <h3 id="gallery-modal-heading">Galería de imágenes</h3>
+      </div>
+      <button type="button" class="image-modal-close" onclick="closeGalleryBuilderModal()" aria-label="Cerrar">✕</button>
     </div>
-    <div class="image-modal-body">
-      <div style="display:flex;gap:0.5rem;margin-bottom:0.75rem;flex-wrap:wrap">
-        <button type="button" id="gallery-layout-grid-btn" class="btn btn-primary btn-sm">Cuadrícula</button>
-        <button type="button" id="gallery-layout-carousel-btn" class="btn btn-secondary btn-sm">Carrusel</button>
-        <select id="gallery-columns-select" style="width:auto">
-          <option value="2">2 cols</option>
-          <option value="3" selected>3 cols</option>
-          <option value="4">4 cols</option>
-        </select>
-        <label class="btn btn-secondary btn-sm" style="cursor:pointer;margin:0">+ Subir fotos<input type="file"
-            id="gallery-multi-upload-input" accept="image/*" multiple style="display:none"></label>
+
+    <div style="padding: 1.2rem 1.4rem; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 1.2rem;">
+      <div style="background: var(--surface2); padding: 12px 16px; border-radius: 10px; border: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between;">
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <span style="font-weight: 600; font-size: 0.9rem;">Disposición:</span>
+          <div class="pill-toggle-group" style="display: inline-flex; background: rgba(0,0,0,0.1); border-radius: 8px; padding: 3px; border: 1px solid var(--border);">
+            <button type="button" id="gallery-layout-grid-btn" class="btn btn-sm active" onclick="setGalleryLayout('grid')" style="border-radius: 6px; padding: 4px 12px; font-size: 0.82rem; background: var(--accent, #6366f1); color: #fff;">⊞ Cuadrícula</button>
+            <button type="button" id="gallery-layout-carousel-btn" class="btn btn-sm" onclick="setGalleryLayout('carousel')" style="border-radius: 6px; padding: 4px 12px; font-size: 0.82rem; background: transparent; border: none; color: var(--text);">↔ Carrusel</button>
+          </div>
+        </div>
+
+        <div id="gallery-columns-wrap" style="display: flex; align-items: center; gap: 10px;">
+          <label for="gallery-columns-select" style="font-size: 0.85rem; font-weight: 600;">Columnas:</label>
+          <select id="gallery-columns-select" class="form-control" style="width: auto; padding: 4px 10px; font-size: 0.85rem; border-radius: 6px;" onchange="_galleryCurrentColumns=parseInt(this.value)||3">
+            <option value="2">2 columnas</option>
+            <option value="3" selected>3 columnas</option>
+            <option value="4">4 columnas</option>
+          </select>
+        </div>
       </div>
-      <div id="gallery-items-count" style="font-size:0.82rem;color:var(--muted);margin-bottom:0.5rem">0 imágenes</div>
-      <div id="gallery-upload-progress" style="display:none;font-size:0.82rem;color:var(--accent)">Subiendo...</div>
-      <div id="gallery-items-container"
-        style="display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:0.5rem;margin-bottom:1rem">
+
+      <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+        <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('gallery-multi-upload-input').click()" style="display: inline-flex; align-items: center; gap: 6px;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>Subir fotos del ordenador</span>
+        </button>
+        <input type="file" id="gallery-multi-upload-input" accept="image/*" multiple style="display:none;" onchange="handleGalleryFilesSelected(this.files)">
+
+        <button type="button" class="btn btn-secondary btn-sm" onclick="openGalleryMediaPicker()" style="display: inline-flex; align-items: center; gap: 6px;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+          <span>Elegir de la biblioteca</span>
+        </button>
+
+        <button type="button" class="btn btn-secondary btn-sm" onclick="addGalleryImageUrlPrompt()" style="display: inline-flex; align-items: center; gap: 6px;">
+          <span>🔗 Añadir por URL</span>
+        </button>
+
+        <span id="gallery-items-count" style="margin-left: auto; font-size: 0.82rem; color: var(--muted); font-weight: 600;">0 fotos</span>
       </div>
-      <button type="button" id="gallery-submit-btn" class="btn btn-primary">Insertar galería</button>
+
+      <div id="gallery-upload-progress" style="display: none; padding: 8px 12px; background: rgba(99, 102, 241, 0.1); border: 1px solid rgba(99, 102, 241, 0.25); border-radius: 8px; font-size: 0.82rem; color: var(--text);">
+        Subiendo imágenes... (<span id="gallery-upload-progress-text">0/0</span>)
+      </div>
+
+      <div id="gallery-items-container" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; min-height: 180px; max-height: 420px; overflow-y: auto; padding: 4px; border: 1px dashed var(--border); border-radius: 10px; background: rgba(0,0,0,0.02);"></div>
+    </div>
+
+    <div style="display: flex; justify-content: flex-end; gap: 10px; padding: 1rem 1.4rem; border-top: 1px solid var(--border); background: var(--surface);">
+      <button type="button" class="btn btn-secondary" onclick="closeGalleryBuilderModal()">Cancelar</button>
+      <button type="button" id="gallery-submit-btn" class="btn btn-primary" onclick="submitGalleryBuilder()">Insertar galería</button>
     </div>
   </div>
 </div>
