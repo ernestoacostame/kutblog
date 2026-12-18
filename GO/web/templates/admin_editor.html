@@ -404,7 +404,7 @@
         <div class="sheet-label">{{tr .AdminLang "panel_categories"}}</div>
         <div class="tag-input-wrap" id="cat-wrap">
           <div class="tag-chips" id="cat-chips"></div>
-          <input type="text" id="cat-input" placeholder="{{tr .AdminLang " panel_cat_ph"}}">
+          <input type="text" id="cat-input" placeholder="{{tr .AdminLang "panel_cat_ph"}}">
           <input type="hidden" name="categories" id="cat-hidden" value="{{joinCSV .Item.Categories}}">
         </div>
         {{if .AllCategories}}
@@ -418,7 +418,7 @@
         <div class="sheet-label">{{tr .AdminLang "panel_tags"}}</div>
         <div class="tag-input-wrap" id="tag-wrap">
           <div class="tag-chips" id="tag-chips"></div>
-          <input type="text" id="tag-input" placeholder="{{tr .AdminLang " panel_tag_ph"}}">
+          <input type="text" id="tag-input" placeholder="{{tr .AdminLang "panel_tag_ph"}}">
           <input type="hidden" name="tags" id="tag-hidden" value="{{joinCSV .Item.Tags}}">
         </div>
         <div id="tag-dropdown" class="tag-dropdown">
@@ -497,7 +497,7 @@
               "en"}}Remove{{else}}Quitar{{end}}</button>
           </div>
           <input type="text" name="featured_image" id="featured_image_input" value="{{.Item.FeaturedImage}}"
-            placeholder="{{tr .AdminLang " panel_featured_or"}}: {{tr .AdminLang "panel_featured_ph" }}"
+            placeholder="{{tr .AdminLang "panel_featured_or"}}: {{tr .AdminLang "panel_featured_ph"}}"
             style="font-size:0.82rem;">
           <div id="feat-upload-progress" style="display:none;font-size:0.78rem;color:var(--muted);margin-top:0.35rem">
             ...</div>
