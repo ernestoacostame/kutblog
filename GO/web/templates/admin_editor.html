@@ -25,12 +25,9 @@
           </div>
           <div class="desk-chrome-right">
             <div class="editor-mode-switcher" role="group" aria-label="Modo de edición">
-              <button type="button" class="mode-btn active" id="btn-mode-wysiwyg" data-mode="wysiwyg"
-                onclick="switchEditorMode('wysiwyg')">WYSIWYG</button>
-              <button type="button" class="mode-btn" id="btn-mode-raw" data-mode="raw"
-                onclick="switchEditorMode('raw')">RAW</button>
-              <button type="button" class="mode-btn" id="btn-mode-markdown" data-mode="markdown"
-                onclick="switchEditorMode('markdown')">Markdown</button>
+              <button type="button" class="mode-btn active" id="btn-mode-wysiwyg" data-mode="wysiwyg">WYSIWYG</button>
+              <button type="button" class="mode-btn" id="btn-mode-raw" data-mode="raw">RAW</button>
+              <button type="button" class="mode-btn" id="btn-mode-markdown" data-mode="markdown">Markdown</button>
             </div>
             {{if and .Item.Slug (eq .Item.Status "published")}}
               <a href="/{{if eq .ContentType "pages"}}page{{else}}article{{end}}/{{.Item.Slug}}" target="_blank" class="btn btn-secondary btn-sm">{{tr .AdminLang "editor_view_live"}}</a>
@@ -338,17 +335,17 @@
 </div>
 
 <script>
-  window.KUTBLOG_EDITOR = {
-    isNew: {{.IsNew }},
-  type: { {.ContentType } },
-  slug: { {.Item.Slug } },
-  baseUrl: { {.BaseURL } },
-  csrf: { {.CSRF } },
+window.KUTBLOG_EDITOR = {
+  isNew: {{.IsNew}},
+  type: {{.ContentType}},
+  slug: {{.Item.Slug}},
+  baseUrl: {{.BaseURL}},
+  csrf: {{.CSRF}},
   kutpodUrl: "",
-    contentFormat: { {.ContentFormat } },
-  initialHtml: { {.InitialHTML } },
-  initialMarkdown: { {.InitialMarkdown } }
+  contentFormat: {{.ContentFormat}},
+  initialHtml: {{.InitialHTML}},
+  initialMarkdown: {{.InitialMarkdown}}
 };
 </script>
-<script src="/static/editor_desk.js"></script>
+<script src="/static/editor_desk.js?v=2"></script>
 {{template "admin_bottom" .}}
