@@ -217,9 +217,10 @@ func (app *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Serve assets, media, uploads directly from data_dir
-	if strings.HasPrefix(p, "/media/") || strings.HasPrefix(p, "/uploads/") ||
+	if strings.HasPrefix(p, "/media/") || strings.HasPrefix(p, "/admin/media/") || strings.HasPrefix(p, "/uploads/") ||
 		strings.HasPrefix(p, "/assets/") || strings.HasPrefix(p, "/admin/assets/") {
-		rel := strings.TrimPrefix(p, "/")
+		rel := strings.TrimPrefix(p, "/admin")
+		rel = strings.TrimPrefix(rel, "/")
 		fp := filepath.Join(app.svcCfg.DataDir, filepath.Clean(rel))
 		if strings.HasPrefix(fp, app.svcCfg.DataDir) {
 			http.ServeFile(w, r, fp)

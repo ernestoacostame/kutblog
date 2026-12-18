@@ -102,6 +102,16 @@ func loadBlogConfig(dataDir string) *BlogConfig {
 	if bc.AdminScheme == "" {
 		bc.AdminScheme = "dark"
 	}
+	if bc.SiteFavicon != "" && !strings.HasPrefix(bc.SiteFavicon, "http://") && !strings.HasPrefix(bc.SiteFavicon, "https://") && !strings.HasPrefix(bc.SiteFavicon, "/") {
+		if !strings.Contains(bc.SiteFavicon, "/") {
+			bc.SiteFavicon = "/media/favicon/" + bc.SiteFavicon
+		} else {
+			bc.SiteFavicon = "/" + bc.SiteFavicon
+		}
+	}
+	if bc.SiteLogo != "" && !strings.HasPrefix(bc.SiteLogo, "http://") && !strings.HasPrefix(bc.SiteLogo, "https://") && !strings.HasPrefix(bc.SiteLogo, "/") {
+		bc.SiteLogo = "/" + bc.SiteLogo
+	}
 	return bc
 }
 
