@@ -246,6 +246,23 @@ func (app *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/api/subscribe", "/api/subscribe.php":
 		app.handleSubscribe(w, r)
 		return
+	case "/api/mastodon", "/api/mastodon.php":
+		app.handleMastodonAPI(w, r)
+		return
+	case "/api/img", "/api/img.php":
+		app.handleImgAPI(w, r)
+		return
+	case "/api/update", "/api/update.php":
+		app.handleUpdateAPI(w, r)
+		return
+	case "/.well-known/webfinger":
+		app.handleWebfinger(w, r)
+		return
+	}
+
+	if p == "/install" || strings.HasPrefix(p, "/install/") {
+		http.Redirect(w, r, "/admin/", http.StatusFound)
+		return
 	}
 
 	if p == "/admin" || strings.HasPrefix(p, "/admin/") {
@@ -300,6 +317,18 @@ func (app *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		app.render(w, "index.html", map[string]any{
 			"Items": items, "Total": total, "Pages": pages, "Page": page, "Heading": prefix + display,
 		})
+		return
+	}
+	if segs[0] == "series" && app.blogCfg.HasPlugin("series") {
+		app.handleSeriesPublic(w, r, segs)
+		return
+	}
+	if segs[0] == "section" && app.blogCfg.HasPlugin("secciones") {
+		app.handleSectionPublic(w, r, segs)
+		return
+	}
+	if (segs[0] == "podcasts" || segs[0] == "podcast") && app.blogCfg.HasPlugin("kutpod") {
+		app.handlePodcastsPublic(w, r)
 		return
 	}
 	if segs[0] == "search" {

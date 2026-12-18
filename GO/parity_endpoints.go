@@ -1,0 +1,378 @@
+package main
+
+import (
+	"crypto/md5"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/jpeg"
+	"image/png"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+var reMastodonStatusURL = regexp.MustCompile(`^(https://[^/]+)/@[^/]+/(\d+)$`)
+
+// ── Public API: /api/mastodon(.php) ───────────────────────────────────────────
+
+func (app *App) handleMastodonAPI(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+
+	postURL := strings.TrimSpace(r.URL.Query().Get("url"))
+	u, err := url.Parse(postURL)
+	if postURL == "" || err != nil || u.Scheme == "" || u.Host == "" {
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": "Invalid URL"})
+		return
+	}
+
+	m := reMastodonStatusURL.FindStringSubmatch(postURL)
+	if len(m) < 3 {
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": "Not a valid Mastodon status URL", "url": postURL})
+		return
+	}
+	instance := m[1]
+	statusID := m[2]
+
+	sum := md5.Sum([]byte(postURL))
+	cacheDir := filepath.Join(app.svcCfg.DataDir, "cache")
+	_ = os.MkdirAll(cacheDir, 0o755)
+	cacheFile := filepath.Join(cacheDir, "mastodon_"+hex.EncodeToString(sum[:])+".json")
+	if info, err := os.Stat(cacheFile); err == nil && time.Since(info.ModTime()) < 180*time.Second {
+		if b, err := os.ReadFile(cacheFile); err == nil {
+			_, _ = w.Write(b)
+			return
+		}
+	}
+
+	client := &http.Client{Timeout: 8 * time.Second}
+	fetchJSON := func(endpoint string, dst any) bool {
+		req, err := http.NewRequest(http.MethodGet, endpoint, nil)
+		if err != nil {
+			return false
+		}
+		req.Header.Set("User-Agent", "KutBlog/1.0")
+		req.Header.Set("Accept", "application/json")
+		resp, err := client.Do(req)
+		if err != nil {
+			return false
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return false
+		}
+		return json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(dst) == nil
+	}
+
+	var statusData map[string]any
+	if !fetchJSON(instance+"/api/v1/statuses/"+statusID, &statusData) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": "Could not reach " + instance})
+		return
+	}
+	var contextData struct {
+		Descendants []map[string]any `json:"descendants"`
+	}
+	_ = fetchJSON(instance+"/api/v1/statuses/"+statusID+"/context", &contextData)
+
+	comments := make([]map[string]any, 0, len(contextData.Descendants))
+	for _, rep := range contextData.Descendants {
+		if rep["reblog"] != nil {
+			continue
+		}
+		acct, _ := rep["account"].(map[string]any)
+		comments = append(comments, map[string]any{
+			"id":           rep["id"],
+			"url":          rep["url"],
+			"content":      rep["content"],
+			"created_at":   rep["created_at"],
+			"author_name":  acct["display_name"],
+			"author_acct":  acct["acct"],
+			"author_url":   acct["url"],
+			"avatar":       acct["avatar"],
+			"favourites":   rep["favourites_count"],
+			"reblogs":      rep["reblogs_count"],
+			"in_reply_to":  rep["in_reply_to_id"],
+		})
+	}
+
+	res := map[string]any{
+		"url":           postURL,
+		"favourites":    statusData["favourites_count"],
+		"reblogs":       statusData["reblogs_count"],
+		"replies_count": statusData["replies_count"],
+		"comments":      comments,
+	}
+	out, _ := json.Marshal(res)
+	_ = os.WriteFile(cacheFile, out, 0o644)
+	_, _ = w.Write(out)
+}
+
+// ── Public API: /api/img(.php) ────────────────────────────────────────────────
+
+func (app *App) handleImgAPI(w http.ResponseWriter, r *http.Request) {
+	src := strings.TrimSpace(r.URL.Query().Get("src"))
+	if src == "" {
+		http.Error(w, `Parámetro "src" requerido.`, http.StatusBadRequest)
+		return
+	}
+	width, _ := strconv.Atoi(r.URL.Query().Get("w"))
+	height, _ := strconv.Atoi(r.URL.Query().Get("h"))
+	quality, _ := strconv.Atoi(r.URL.Query().Get("q"))
+	if quality <= 0 || quality > 100 {
+		quality = 82
+	}
+
+	clean := filepath.Clean(strings.TrimPrefix(src, "/"))
+	if strings.Contains(clean, "..") {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+	fp := filepath.Join(app.svcCfg.DataDir, clean)
+	if !strings.HasPrefix(fp, app.svcCfg.DataDir) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+	info, err := os.Stat(fp)
+	if err != nil || info.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+
+	w.Header().Set("Cache-Control", "public, max-age=2592000")
+	ext := strings.ToLower(filepath.Ext(fp))
+	if (width <= 0 && height <= 0) || (ext != ".jpg" && ext != ".jpeg" && ext != ".png") {
+		http.ServeFile(w, r, fp)
+		return
+	}
+
+	f, err := os.Open(fp)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	img, format, err := image.Decode(f)
+	if err != nil {
+		http.ServeFile(w, r, fp)
+		return
+	}
+	b := img.Bounds()
+	srcW, srcH := b.Dx(), b.Dy()
+	if width <= 0 && height > 0 {
+		width = srcW * height / maxInt(1, srcH)
+	} else if height <= 0 && width > 0 {
+		height = srcH * width / maxInt(1, srcW)
+	}
+	if width <= 0 || height <= 0 || (width >= srcW && height >= srcH) {
+		http.ServeFile(w, r, fp)
+		return
+	}
+
+	// Nearest-neighbor resize using stdlib only
+	dst := image.NewRGBA(image.Rect(0, 0, width, height))
+	for y := 0; y < height; y++ {
+		sy := b.Min.Y + y*srcH/height
+		for x := 0; x < width; x++ {
+			sx := b.Min.X + x*srcW/width
+			dst.Set(x, y, img.At(sx, sy))
+		}
+	}
+	if format == "png" {
+		w.Header().Set("Content-Type", "image/png")
+		_ = png.Encode(w, dst)
+		return
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	_ = jpeg.Encode(w, dst, &jpeg.Options{Quality: quality})
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+// ── Admin/Update JSON API: /api/update(.php) ──────────────────────────────────
+
+func (app *App) handleUpdateAPI(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	user := app.auth.CurrentUser(r)
+	if user == "" {
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": "Acceso denegado. Debes iniciar sesión como administrador."})
+		return
+	}
+	action := r.FormValue("action")
+	if action == "" {
+		action = r.URL.Query().Get("action")
+	}
+	if action != "check" {
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": "Método no permitido. Se requiere POST."})
+			return
+		}
+		if !app.auth.VerifyCSRF(user, r.FormValue("csrf")) {
+			w.WriteHeader(http.StatusForbidden)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": "Error de verificación CSRF."})
+			return
+		}
+	}
+	switch action {
+	case "save_token":
+		_ = app.blogCfg.Save(app.svcCfg.DataDir, map[string]any{
+			"update_github_token": strings.TrimSpace(r.FormValue("token")),
+		})
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": true})
+	default:
+		repo := "ernestoacostame/kutblog"
+		token := ""
+		if v, ok := app.blogCfg.raw["update_github_token"].(string); ok {
+			token = v
+		}
+		info, err := app.fetchLatestRelease(repo, token)
+		if err != nil {
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": err.Error(), "current": appVersion})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"current":          appVersion,
+			"latest":           info.NewVersion,
+			"update_available": info.Available,
+			"release_notes":    info.Body,
+			"csrf":             app.auth.GenerateCSRF(user),
+		})
+	}
+}
+
+// ── ActivityPub WebFinger: /.well-known/webfinger ─────────────────────────────
+
+func (app *App) handleWebfinger(w http.ResponseWriter, r *http.Request) {
+	if !app.blogCfg.HasPlugin("fediverse") {
+		http.Error(w, "Fediverso desactivado.", http.StatusNotFound)
+		return
+	}
+	res := strings.TrimSpace(r.URL.Query().Get("resource"))
+	base := strings.TrimRight(app.blogCfg.BaseURL, "/")
+	u, _ := url.Parse(base)
+	host := u.Host
+	if host == "" {
+		host = r.Host
+	}
+	handle := "blog"
+	if res != "" && strings.HasPrefix(res, "acct:") {
+		parts := strings.SplitN(strings.TrimPrefix(res, "acct:"), "@", 2)
+		if parts[0] != "" {
+			handle = parts[0]
+		}
+	}
+	w.Header().Set("Content-Type", "application/jrd+json; charset=utf-8")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"subject": fmt.Sprintf("acct:%s@%s", handle, host),
+		"links": []map[string]any{
+			{"rel": "self", "type": "application/activity+json", "href": base + "/users/" + handle},
+			{"rel": "http://webfinger.net/rel/profile-page", "type": "text/html", "href": base},
+		},
+	})
+}
+
+// ── Plugin Public Routes: /series, /section, /podcasts ────────────────────────
+
+func (app *App) handleSeriesPublic(w http.ResponseWriter, r *http.Request, segs []string) {
+	var seriesList []map[string]any
+	if b, err := os.ReadFile(filepath.Join(app.svcCfg.DataDir, "content", "series.json")); err == nil {
+		_ = json.Unmarshal(b, &seriesList)
+	}
+	all, _, _ := app.store.List("articles", true, 1, 9999)
+	if len(segs) >= 2 && segs[1] != "" {
+		slug := segs[1]
+		title := slug
+		for _, s := range seriesList {
+			if s["slug"] == slug {
+				if nm, ok := s["name"].(string); ok && nm != "" {
+					title = nm
+				}
+			}
+		}
+		var filtered []*ContentItem
+		for _, it := range all {
+			if it.SeriesID == slug {
+				filtered = append(filtered, it)
+			}
+		}
+		app.render(w, "index.html", map[string]any{
+			"Items": filtered, "Total": len(filtered), "Pages": 1, "Page": 1, "Heading": "Serie: " + title,
+		})
+		return
+	}
+	app.render(w, "index.html", map[string]any{
+		"Items": all, "Total": len(all), "Pages": 1, "Page": 1, "Heading": "Series",
+	})
+}
+
+func (app *App) handleSectionPublic(w http.ResponseWriter, r *http.Request, segs []string) {
+	if len(segs) < 2 || segs[1] == "" {
+		w.WriteHeader(http.StatusNotFound)
+		app.render(w, "404.html", nil)
+		return
+	}
+	slug := segs[1]
+	all, _, _ := app.store.List("articles", true, 1, 9999)
+	var filtered []*ContentItem
+	for _, it := range all {
+		if it.Section == slug {
+			filtered = append(filtered, it)
+		}
+	}
+	if len(segs) >= 3 && segs[2] == "rss.xml" {
+		app.handleRSS(w, r)
+		return
+	}
+	app.render(w, "index.html", map[string]any{
+		"Items": filtered, "Total": len(filtered), "Pages": 1, "Page": 1, "Heading": "Sección: " + slug,
+	})
+}
+
+func (app *App) handlePodcastsPublic(w http.ResponseWriter, r *http.Request) {
+	all, _, _ := app.store.List("articles", true, 1, 9999)
+	var episodes []*ContentItem
+	for _, it := range all {
+		if it.KutpodURL != "" || it.PodcastMeta != nil {
+			episodes = append(episodes, it)
+		}
+	}
+	app.render(w, "index.html", map[string]any{
+		"Items": episodes, "Total": len(episodes), "Pages": 1, "Page": 1, "Heading": "Podcasts",
+	})
+}
+
+// ── Admin Preview (/admin/preview.php) ────────────────────────────────────────
+
+func (app *App) handleAdminPreview(w http.ResponseWriter, r *http.Request) {
+	ct := r.URL.Query().Get("type")
+	slug := r.URL.Query().Get("slug")
+	if slug == "" || (ct != "articles" && ct != "pages") {
+		http.Error(w, "Missing type or slug.", http.StatusBadRequest)
+		return
+	}
+	post := app.store.Get(ct, slug)
+	if post == nil {
+		http.Error(w, "Article not found.", http.StatusNotFound)
+		return
+	}
+	app.render(w, "single.html", map[string]any{
+		"Post":      post,
+		"Type":      ct,
+		"IsPreview": true,
+		"IsDraft":   post.Status != "published",
+	})
+}

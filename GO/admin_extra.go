@@ -700,6 +700,26 @@ func (app *App) handleAdminExtra(w http.ResponseWriter, r *http.Request, user st
 		app.handleAdminExport(w, r, user)
 		return true
 
+	case "/admin/preview.php", "/admin/preview":
+		app.handleAdminPreview(w, r)
+		return true
+
+	case "/admin/search_replace.php":
+		if app.blogCfg.HasPlugin("search-replace") {
+			http.Redirect(w, r, "/admin/plugins.php?action=settings&plugin=search-replace", http.StatusSeeOther)
+		} else {
+			http.Redirect(w, r, "/admin/plugins.php?error=inactive", http.StatusSeeOther)
+		}
+		return true
+
+	case "/admin/import.php", "/admin/import_images.php":
+		if app.blogCfg.HasPlugin("wp-import") {
+			http.Redirect(w, r, "/admin/plugins.php?action=settings&plugin=wp-import", http.StatusSeeOther)
+		} else {
+			http.Redirect(w, r, "/admin/plugins.php?error=inactive", http.StatusSeeOther)
+		}
+		return true
+
 	case "/admin/update.php", "/admin/update":
 		app.handleAdminUpdate(w, r, user)
 		return true
