@@ -35,8 +35,13 @@ type ContentItem struct {
 	Author        string       `json:"author,omitempty"`
 	CreatedAt     string       `json:"created_at"`
 	UpdatedAt     string       `json:"updated_at"`
-	MastodonURL   string       `json:"mastodon_url,omitempty"`
-	PodcastMeta   *PodcastMeta `json:"podcast_meta,omitempty"`
+	MastodonURL         string       `json:"mastodon_url,omitempty"`
+	KutpodURL           string       `json:"kutpod_url,omitempty"`
+	SeriesID            string       `json:"series_id,omitempty"`
+	Section             string       `json:"section,omitempty"`
+	NewsletterSentAt    string       `json:"newsletter_sent_at,omitempty"`
+	NewsletterBroadcast bool         `json:"newsletter_broadcast,omitempty"`
+	PodcastMeta         *PodcastMeta `json:"podcast_meta,omitempty"`
 
 	// Computed fields
 	RenderedHTML string `json:"-"`

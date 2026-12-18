@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -192,6 +193,9 @@ func (app *App) renderAdmin(w http.ResponseWriter, name, active, title, user str
 	data["HasSearchReplace"] = app.blogCfg.HasPlugin("search-replace")
 	data["HasSeries"] = app.blogCfg.HasPlugin("series")
 	data["HasSecciones"] = app.blogCfg.HasPlugin("secciones")
+	data["HasFediverse"] = app.blogCfg.HasPlugin("fediverse")
+	data["HasFediverseAccount"] = app.blogCfg.HasPlugin("fediverse-account")
+	data["HasKutPod"] = app.blogCfg.HasPlugin("kutpod")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := app.tmpl.ExecuteTemplate(w, name, data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -716,23 +720,52 @@ func (app *App) handleAdminEditor(w http.ResponseWriter, r *http.Request, user s
 			}
 			return out
 		}
+		var prevNewsletterSentAt string
+		if orig != "" {
+			if prev := app.store.Get(ct, orig); prev != nil {
+				prevNewsletterSentAt = prev.NewsletterSentAt
+			}
+		}
 		it := &ContentItem{
-			Title:         r.FormValue("title"),
-			Slug:          customSlug,
-			Status:        status,
-			Content:       r.FormValue("content"),
-			Excerpt:       r.FormValue("excerpt"),
-			FeaturedImage: r.FormValue("featured_image"),
-			Categories:    cleanList(r.FormValue("categories")),
-			Tags:          cleanList(r.FormValue("tags")),
-			Author:        user,
-			CreatedAt:     createdAt,
-			MastodonURL:   strings.TrimSpace(r.FormValue("mastodon_url")),
+			Title:            r.FormValue("title"),
+			Slug:             customSlug,
+			Status:           status,
+			Content:          r.FormValue("content"),
+			Excerpt:          r.FormValue("excerpt"),
+			FeaturedImage:    r.FormValue("featured_image"),
+			Categories:       cleanList(r.FormValue("categories")),
+			Tags:             cleanList(r.FormValue("tags")),
+			Author:           user,
+			CreatedAt:        createdAt,
+			MastodonURL:      strings.TrimSpace(r.FormValue("mastodon_url")),
+			KutpodURL:        strings.TrimSpace(r.FormValue("kutpod_url")),
+			SeriesID:         strings.TrimSpace(r.FormValue("series_id")),
+			Section:          strings.TrimSpace(r.FormValue("article_section")),
+			NewsletterSentAt: prevNewsletterSentAt,
+		}
+		if ct == "articles" && status == "scheduled" && r.FormValue("newsletter_broadcast") == "1" && it.NewsletterSentAt == "" {
+			it.NewsletterBroadcast = true
 		}
 		newSlug, err := app.store.Save(ct, it, orig)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
+		}
+		if ct == "articles" && app.blogCfg.HasPlugin("newsletter") && it.Status == "published" {
+			alreadySent := it.NewsletterSentAt != ""
+			shouldSend := (alreadySent && r.FormValue("newsletter_resend") == "1") || (!alreadySent && r.FormValue("newsletter_broadcast") == "1")
+			if shouldSend {
+				subs := app.loadSubscribers()
+				if savedItem := app.store.Get(ct, newSlug); savedItem != nil {
+					base := strings.TrimRight(app.blogCfg.BaseURL, "/")
+					body := "<h1>" + savedItem.Title + "</h1>" + savedItem.RenderedHTML + `<p><a href="` + base + `/article/` + newSlug + `">Leer en el blog →</a></p>`
+					if sent, sendErr := app.sendNewsletterBroadcast(savedItem.Title, body, subs); sendErr == nil && sent >= 0 {
+						savedItem.NewsletterSentAt = time.Now().UTC().Format(time.RFC3339)
+						savedItem.NewsletterBroadcast = false
+						_, _ = app.store.Save(ct, savedItem, newSlug)
+					}
+				}
+			}
 		}
 		http.Redirect(w, r, "/admin/editor.php?type="+ct+"&slug="+newSlug+"&saved=1", http.StatusSeeOther)
 		return
@@ -779,6 +812,61 @@ func (app *App) handleAdminEditor(w http.ResponseWriter, r *http.Request, user s
 		titleKey = "editor_edit_article"
 	}
 	pageTitle := trAdmin(lang, titleKey, "Editor")
+	activeSubsCount := 0
+	if ct == "articles" && app.blogCfg.HasPlugin("newsletter") {
+		for _, s := range app.loadSubscribers() {
+			if s["status"] == "confirmed" {
+				activeSubsCount++
+			}
+		}
+	}
+	var seriesList []map[string]any
+	if ct == "articles" && app.blogCfg.HasPlugin("series") {
+		if b, err := os.ReadFile(filepath.Join(app.svcCfg.DataDir, "content", "series.json")); err == nil {
+			_ = json.Unmarshal(b, &seriesList)
+		}
+	}
+	var sectionsList []map[string]any
+	if ct == "articles" && app.blogCfg.HasPlugin("secciones") {
+		if b, err := os.ReadFile(filepath.Join(app.svcCfg.DataDir, "content", "secciones.json")); err == nil {
+			_ = json.Unmarshal(b, &sectionsList)
+		}
+	}
+	type editorBackup struct {
+		Timestamp string
+		Date      string
+	}
+	var editorBackups []editorBackup
+	if !isNew && item.Slug != "" {
+		bdir := filepath.Join(app.svcCfg.DataDir, "cache", "content_backups", ct)
+		if matches, err := filepath.Glob(filepath.Join(bdir, item.Slug+"_*.json")); err == nil {
+			sort.Sort(sort.Reverse(sort.StringSlice(matches)))
+			if len(matches) > 10 {
+				matches = matches[:10]
+			}
+			for _, m := range matches {
+				base := strings.TrimSuffix(filepath.Base(m), ".json")
+				ts := strings.TrimPrefix(base, item.Slug+"_")
+				dateStr := ts
+				if info, err := os.Stat(m); err == nil {
+					dateStr = info.ModTime().Format("2006-01-02 15:04:05")
+				}
+				editorBackups = append(editorBackups, editorBackup{Timestamp: ts, Date: dateStr})
+			}
+		}
+	}
+	var faAccountAcct string
+	var faAutoPublish bool
+	if app.blogCfg.HasPlugin("fediverse-account") {
+		if faRaw, ok := app.blogCfg.raw["fediverse_account"].(map[string]any); ok {
+			if v, ok := faRaw["account_acct"].(string); ok {
+				faAccountAcct = v
+			}
+			if v, ok := faRaw["auto_publish"].(bool); ok {
+				faAutoPublish = v
+			}
+		}
+	}
 	app.renderAdmin(w, "admin_editor.html", ct, pageTitle, user, map[string]any{
 		"ContentType":     ct,
 		"Item":            item,
@@ -792,5 +880,11 @@ func (app *App) handleAdminEditor(w http.ResponseWriter, r *http.Request, user s
 		"AllTags":         allTags,
 		"QuickTags":       quickTags,
 		"Saved":           r.URL.Query().Get("saved") == "1",
+		"ActiveSubsCount": activeSubsCount,
+		"SeriesList":      seriesList,
+		"SectionsList":    sectionsList,
+		"Backups":         editorBackups,
+		"FAAccountAcct":   faAccountAcct,
+		"FAAutoPublish":   faAutoPublish,
 	})
 }

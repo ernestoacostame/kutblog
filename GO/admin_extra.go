@@ -620,6 +620,82 @@ func (app *App) handleAdminExtra(w http.ResponseWriter, r *http.Request, user st
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "new": isNew, "slug": slug})
 		return true
 
+	case "/admin/backup_preview.php":
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		csrf := r.URL.Query().Get("csrf")
+		if csrf == "" {
+			csrf = r.FormValue("csrf")
+		}
+		if !app.auth.VerifyCSRF(user, csrf) {
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": "Error de verificación CSRF."})
+			return true
+		}
+		ct := r.URL.Query().Get("type")
+		if ct != "pages" {
+			ct = "articles"
+		}
+		slug := filepath.Base(strings.TrimSpace(r.URL.Query().Get("slug")))
+		if !reValidSlug.MatchString(slug) {
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": "Parámetro slug inválido."})
+			return true
+		}
+		action := strings.TrimSpace(r.URL.Query().Get("action"))
+		if action == "" {
+			action = "preview"
+		}
+		bdir := filepath.Join(app.svcCfg.DataDir, "cache", "content_backups", ct)
+		switch action {
+		case "clear_all":
+			matches, _ := filepath.Glob(filepath.Join(bdir, slug+"_*.json"))
+			count := 0
+			for _, f := range matches {
+				if os.Remove(f) == nil {
+					count++
+				}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "count": count})
+		case "delete":
+			ts := filepath.Base(strings.TrimSpace(r.URL.Query().Get("timestamp")))
+			if !reValidSlug.MatchString(ts) {
+				_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": "Timestamp inválido."})
+				return true
+			}
+			bf := filepath.Join(bdir, slug+"_"+ts+".json")
+			if _, err := os.Stat(bf); err != nil {
+				_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": "Copia de seguridad no encontrada."})
+				return true
+			}
+			if os.Remove(bf) != nil {
+				_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": "No se pudo eliminar el archivo."})
+				return true
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "timestamp": ts})
+		default:
+			ts := filepath.Base(strings.TrimSpace(r.URL.Query().Get("timestamp")))
+			if !reValidSlug.MatchString(ts) {
+				_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": "Timestamp inválido."})
+				return true
+			}
+			bf := filepath.Join(bdir, slug+"_"+ts+".json")
+			b, err := os.ReadFile(bf)
+			if err != nil {
+				_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": "Copia de seguridad no encontrada."})
+				return true
+			}
+			var data map[string]any
+			if json.Unmarshal(b, &data) != nil {
+				_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": "Archivo de respaldo corrupto o inválido."})
+				return true
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success":   true,
+				"content":   data["content"],
+				"title":     data["title"],
+				"timestamp": ts,
+			})
+		}
+		return true
+
 	case "/admin/export.php", "/admin/export":
 		app.handleAdminExport(w, r, user)
 		return true

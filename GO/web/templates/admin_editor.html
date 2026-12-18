@@ -395,6 +395,37 @@
         </div>
         {{end}}
       </div>
+      {{if and (eq .ContentType "articles") .HasSeries}}
+      <div class="sheet-group">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.35rem">
+          <label class="sheet-label" for="series-select" style="margin:0">Serie de artículos</label>
+          <a href="/admin/plugins.php?action=settings&plugin=series" target="_blank" style="font-size:0.75rem;color:var(--accent);text-decoration:none">+ Gestionar</a>
+        </div>
+        <select name="series_id" id="series-select" class="form-control" style="width:100%;padding:0.45rem 0.6rem;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:0.85rem">
+          <option value="">— Ninguna serie —</option>
+          {{range .SeriesList}}
+            <option value="{{.slug}}" {{if eq $.Item.SeriesID .slug}}selected{{end}}>{{.name}}</option>
+          {{end}}
+        </select>
+        <div class="sheet-hint">Agrupa este artículo dentro de una secuencia o tutorial ordenado.</div>
+      </div>
+      {{end}}
+
+      {{if and (eq .ContentType "articles") .HasSecciones}}
+      <div class="sheet-group">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.35rem">
+          <label class="sheet-label" for="section-select" style="margin:0">Sección</label>
+          <a href="/admin/plugins.php?action=settings&plugin=secciones" target="_blank" style="font-size:0.75rem;color:var(--accent);text-decoration:none">+ Gestionar</a>
+        </div>
+        <select name="article_section" id="section-select" class="form-control" style="width:100%;padding:0.45rem 0.6rem;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:0.85rem">
+          <option value="">— Ninguna sección —</option>
+          {{range .SectionsList}}
+            <option value="{{.slug}}" {{if eq $.Item.Section .slug}}selected{{end}}>{{.name}}</option>
+          {{end}}
+        </select>
+        <div class="sheet-hint">Mantiene la URL /article/... actual y además lo incluye en /section/{{if .Item.Section}}{{.Item.Section}}{{else}}...{{end}}.</div>
+      </div>
+      {{end}}
       {{end}}
 
       <div class="sheet-group">
@@ -426,15 +457,98 @@
         </div>
       </div>
 
+      {{if not .HasFediverse}}
       <div class="sheet-group">
         <div class="sheet-label">{{tr .AdminLang "panel_mastodon"}}</div>
         <input type="text" name="mastodon_url" value="{{.Item.MastodonURL}}" placeholder="{{tr .AdminLang "panel_mastodon_ph"}}">
         <div class="sheet-hint">{{tr .AdminLang "panel_mastodon_hint"}}</div>
+        {{if and (eq .ContentType "articles") .HasFediverseAccount}}
+        <div style="margin-top:0.6rem; padding-top:0.6rem; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:0.35rem;">
+          <label style="display:flex; align-items:center; gap:0.45rem; font-size:0.84rem; cursor:pointer;">
+            <input type="checkbox" name="fa_publish" value="1" {{if and .IsNew (not .Item.MastodonURL) .FAAutoPublish}}checked{{end}}>
+            <span>Publicar en Fediverso (Cuenta){{if .FAAccountAcct}} · {{.FAAccountAcct}}{{end}}</span>
+          </label>
+          {{if .Item.MastodonURL}}
+          <label style="display:flex; align-items:center; gap:0.45rem; font-size:0.8rem; color:var(--muted); cursor:pointer;">
+            <input type="checkbox" name="fa_resend" value="1">
+            <span>Volver a publicar (reemplazar URL de Mastodon)</span>
+          </label>
+          <label style="display:flex; align-items:center; gap:0.45rem; font-size:0.8rem; color:var(--red, #e5534b); cursor:pointer;">
+            <input type="checkbox" name="fa_delete" value="1">
+            <span>Eliminar toot actual al guardar</span>
+          </label>
+          {{end}}
+        </div>
+        {{end}}
       </div>
+      {{end}}
+
+      {{if .HasKutPod}}
+      <div class="sheet-group">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+          <label class="sheet-label" style="margin-bottom:0">🎙️ KutPod Podcast</label>
+          {{if .Item.PodcastMeta}}<span class="badge badge-green" style="font-size:0.7rem; padding:1px 6px;">Sincronizado</span>{{end}}
+        </div>
+        <input type="text" name="kutpod_url" placeholder="https://kutpod.com/@show/ep" value="{{.Item.KutpodURL}}">
+        <div class="sheet-hint">Pega aquí la URL pública del episodio para incrustar el reproductor en este post.</div>
+      </div>
+      {{end}}
+
+      {{if .Backups}}
+      <div class="sheet-group" id="panel-version-history">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.35rem">
+          <label class="sheet-label" style="margin-bottom:0">Historial de versiones</label>
+          <button type="button" class="btn btn-danger btn-sm" onclick="clearAllBackups('{{.ContentType}}', '{{.Item.Slug}}')" style="padding:0.15rem 0.5rem;font-size:0.7rem;" title="Limpiar todas las versiones">
+            Limpiar todo
+          </button>
+        </div>
+        <div class="sheet-hint" style="margin-bottom:0.5rem">Últimas 10 versiones guardadas.</div>
+        <div id="backup-list-container" style="max-height:200px; overflow-y:auto; border:1px solid var(--border); border-radius:6px; padding:0.25rem;">
+          {{range .Backups}}
+          <div id="backup-item-{{.Timestamp}}" style="padding:0.4rem 0.5rem; border-bottom:1px solid var(--border2); font-size:0.78rem; display:flex; justify-content:space-between; align-items:center; gap:0.4rem;">
+            <span style="font-family:var(--font-mono);font-size:0.72rem">{{.Date}}</span>
+            <div style="display:flex;gap:0.3rem;align-items:center">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="previewBackup('{{.Timestamp}}', '{{$.ContentType}}', '{{$.Item.Slug}}')" style="padding:0.15rem 0.45rem; font-size:0.68rem;">Ver</button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="deleteBackup('{{.Timestamp}}', '{{$.ContentType}}', '{{$.Item.Slug}}')" style="padding:0.15rem 0.4rem; font-size:0.68rem;" title="Eliminar este respaldo">✕</button>
+            </div>
+          </div>
+          {{end}}
+        </div>
+      </div>
+      {{end}}
+
+      {{if and (eq .ContentType "articles") .HasNewsletter}}
+      <div class="sheet-group">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+          <label class="sheet-label" style="margin-bottom:0">✉️ Newsletter</label>
+          {{if .Item.NewsletterSentAt}}
+            <span class="badge" style="background:rgba(16,185,129,0.12); color:#10b981; font-size:0.7rem; border:1px solid rgba(16,185,129,0.25);">Enviado</span>
+          {{end}}
+        </div>
+        {{if .Item.NewsletterSentAt}}
+          <div style="font-size:0.75rem; color:var(--muted); margin-bottom:0.6rem;">
+            Enviado a suscriptores el {{.Item.NewsletterSentAt}}.
+          </div>
+          <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer; font-size:0.82rem; color:var(--text)">
+            <input type="checkbox" name="newsletter_resend" value="1" style="width:auto; margin:0">
+            <strong>Reenviar a los suscriptores</strong>
+          </label>
+        {{else}}
+          <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer; font-size:0.82rem; color:var(--text)">
+            <input type="checkbox" name="newsletter_broadcast" value="1" style="width:auto; margin:0">
+            <span>Enviar a suscriptores al publicar</span>
+          </label>
+          <div class="sheet-hint">
+            Se enviará en formato boletín a {{.ActiveSubsCount}} lectores confirmados.
+          </div>
+        {{end}}
+      </div>
+      {{end}}
 
       {{if .Item.Slug}}
-      <div class="sheet-group" style="border-top:1px solid var(--border);padding-top:1rem">
-        <a href="/admin/delete.php?type={{.ContentType}}&slug={{.Item.Slug}}&csrf={{.CSRF}}" class="btn btn-danger btn-sm" style="width:100%" onclick="return confirm('¿Mover a la papelera?')">{{if eq .ContentType "pages"}}{{tr .AdminLang "panel_delete_page"}}{{else}}{{tr .AdminLang "panel_delete_article"}}{{end}}</a>
+      <div class="sheet-group">
+        <label class="sheet-label" style="color:var(--ink-danger)">Zona de peligro</label>
+        <a href="/admin/delete.php?type={{.ContentType}}&slug={{.Item.Slug}}&csrf={{.CSRF}}" class="btn btn-danger" style="width:100%;justify-content:center" onclick="return confirm('¿Mover a la papelera?')">{{if eq .ContentType "pages"}}{{tr .AdminLang "panel_delete_page"}}{{else}}{{tr .AdminLang "panel_delete_article"}}{{end}}</a>
       </div>
       {{end}}
     </aside>
