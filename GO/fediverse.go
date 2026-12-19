@@ -7,6 +7,7 @@ import (
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
@@ -28,9 +29,64 @@ type apKeypair struct {
 	PrivatePEM string `json:"private_pem"`
 }
 
+func (app *App) openFediverseDB() (*sql.DB, error) {
+	dbPath := filepath.Join(app.svcCfg.DataDir, "content", "fediverse.db")
+	_ = os.MkdirAll(filepath.Dir(dbPath), 0o755)
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		return nil, err
+	}
+	_, _ = db.Exec(`PRAGMA busy_timeout = 5000`)
+	_, _ = db.Exec(`CREATE TABLE IF NOT EXISTS ap_keys (
+		id          INTEGER PRIMARY KEY DEFAULT 1,
+		public_key  TEXT NOT NULL,
+		private_key TEXT NOT NULL,
+		created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+	)`)
+	_, _ = db.Exec(`CREATE TABLE IF NOT EXISTS ap_followers (
+		id          INTEGER PRIMARY KEY AUTOINCREMENT,
+		actor_url   TEXT NOT NULL UNIQUE,
+		handle      TEXT NOT NULL,
+		inbox       TEXT NOT NULL,
+		name        TEXT,
+		avatar      TEXT,
+		followed_at TEXT NOT NULL DEFAULT (datetime('now'))
+	)`)
+	return db, nil
+}
+
 func (app *App) ensureBlogKeypair() (pubPEM, privPEM string, err error) {
 	apMu.Lock()
 	defer apMu.Unlock()
+
+	if db, dbErr := app.openFediverseDB(); dbErr == nil {
+		defer db.Close()
+		var dbPub, dbPriv string
+		if err := db.QueryRow(`SELECT public_key, private_key FROM ap_keys WHERE id = 1`).Scan(&dbPub, &dbPriv); err == nil && dbPub != "" && dbPriv != "" {
+			return dbPub, dbPriv, nil
+		}
+		kpFile := filepath.Join(app.svcCfg.DataDir, "content", "fediverse_keys.json")
+		if b, err := os.ReadFile(kpFile); err == nil {
+			var kp apKeypair
+			if json.Unmarshal(b, &kp) == nil && kp.PublicPEM != "" && kp.PrivatePEM != "" {
+				_, _ = db.Exec(`INSERT OR IGNORE INTO ap_keys (id, public_key, private_key) VALUES (1, ?, ?)`, kp.PublicPEM, kp.PrivatePEM)
+				return kp.PublicPEM, kp.PrivatePEM, nil
+			}
+		}
+		priv, err := rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			return "", "", err
+		}
+		privPEM = string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(priv)}))
+		pubDER, err := x509.MarshalPKIXPublicKey(&priv.PublicKey)
+		if err != nil {
+			return "", "", err
+		}
+		pubPEM = string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pubDER}))
+		_, _ = db.Exec(`INSERT OR IGNORE INTO ap_keys (id, public_key, private_key) VALUES (1, ?, ?)`, pubPEM, privPEM)
+		return pubPEM, privPEM, nil
+	}
+
 	kpFile := filepath.Join(app.svcCfg.DataDir, "content", "fediverse_keys.json")
 	if b, err := os.ReadFile(kpFile); err == nil {
 		var kp apKeypair
@@ -55,19 +111,61 @@ func (app *App) ensureBlogKeypair() (pubPEM, privPEM string, err error) {
 }
 
 func (app *App) loadAPFollowers() []map[string]string {
-	fp := filepath.Join(app.svcCfg.DataDir, "content", "fediverse_followers.json")
 	var list []map[string]string
+	seen := map[string]bool{}
+	if db, err := app.openFediverseDB(); err == nil {
+		defer db.Close()
+		if rows, err := db.Query(`SELECT actor_url, COALESCE(inbox, '') FROM ap_followers ORDER BY followed_at DESC`); err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var actorURL, inbox string
+				if rows.Scan(&actorURL, &inbox) == nil && actorURL != "" {
+					if inbox == "" {
+						inbox = actorURL + "/inbox"
+					}
+					list = append(list, map[string]string{"actor": actorURL, "inbox": inbox})
+					seen[actorURL] = true
+				}
+			}
+		}
+	}
+	fp := filepath.Join(app.svcCfg.DataDir, "content", "fediverse_followers.json")
 	if b, err := os.ReadFile(fp); err == nil {
-		_ = json.Unmarshal(b, &list)
+		var legacy []map[string]string
+		if json.Unmarshal(b, &legacy) == nil {
+			for _, f := range legacy {
+				if a := f["actor"]; a != "" && !seen[a] {
+					list = append(list, f)
+					seen[a] = true
+				}
+			}
+		}
 	}
 	return list
 }
 
-func (app *App) saveAPFollowers(list []map[string]string) {
-	fp := filepath.Join(app.svcCfg.DataDir, "content", "fediverse_followers.json")
-	_ = os.MkdirAll(filepath.Dir(fp), 0o755)
-	out, _ := json.MarshalIndent(list, "", "  ")
-	_ = os.WriteFile(fp, out, 0o644)
+func (app *App) addAPFollower(actorURL, inbox string) {
+	if inbox == "" {
+		inbox = actorURL + "/inbox"
+	}
+	handle := actorURL
+	if u, err := url.Parse(actorURL); err == nil && u.Host != "" {
+		parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+		if len(parts) > 0 && parts[len(parts)-1] != "" {
+			handle = "@" + parts[len(parts)-1] + "@" + u.Host
+		}
+	}
+	if db, err := app.openFediverseDB(); err == nil {
+		defer db.Close()
+		_, _ = db.Exec(`INSERT OR IGNORE INTO ap_followers (actor_url, handle, inbox) VALUES (?, ?, ?)`, actorURL, handle, inbox)
+	}
+}
+
+func (app *App) removeAPFollower(actorURL string) {
+	if db, err := app.openFediverseDB(); err == nil {
+		defer db.Close()
+		_, _ = db.Exec(`DELETE FROM ap_followers WHERE actor_url = ?`, actorURL)
+	}
 }
 
 func writeAPJSON(w http.ResponseWriter, status int, v any) {
@@ -77,10 +175,41 @@ func writeAPJSON(w http.ResponseWriter, status int, v any) {
 }
 
 func (app *App) apBlogHandle() string {
-	if h, ok := app.blogCfg.raw["fediverse_handle"].(string); ok && h != "" {
-		return strings.TrimPrefix(strings.Split(h, "@")[0], "@")
+	for _, key := range []string{"fediverse_username", "fediverse_handle"} {
+		if h, ok := app.blogCfg.raw[key].(string); ok && strings.TrimSpace(h) != "" {
+			return strings.ToLower(strings.TrimPrefix(strings.Split(strings.TrimSpace(h), "@")[0], "@"))
+		}
 	}
 	return "blog"
+}
+
+func apImageMIME(rawURL string) string {
+	clean := strings.SplitN(rawURL, "?", 2)[0]
+	switch strings.ToLower(filepath.Ext(clean)) {
+	case ".png":
+		return "image/png"
+	case ".gif":
+		return "image/gif"
+	case ".webp":
+		return "image/webp"
+	case ".svg":
+		return "image/svg+xml"
+	case ".avif":
+		return "image/avif"
+	default:
+		return "image/jpeg"
+	}
+}
+
+func apResolveMediaURL(base, raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	if strings.HasPrefix(raw, "http://") || strings.HasPrefix(raw, "https://") {
+		return raw
+	}
+	return strings.TrimRight(base, "/") + "/" + strings.TrimLeft(raw, "/")
 }
 
 func (app *App) handleAPUsers(w http.ResponseWriter, r *http.Request) {
@@ -98,7 +227,11 @@ func (app *App) handleAPUsers(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	handle := segs[0]
+	handle := strings.ToLower(segs[0])
+	if handle != app.apBlogHandle() {
+		http.Error(w, "Usuario no encontrado.", http.StatusNotFound)
+		return
+	}
 	actorURL := base + "/users/" + handle
 
 	if len(segs) == 1 {
@@ -107,7 +240,18 @@ func (app *App) handleAPUsers(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		writeAPJSON(w, http.StatusOK, map[string]any{
+		dispName := app.blogCfg.SiteTitle
+		if dispName == "" {
+			dispName = "KutBlog"
+		}
+		if v, ok := app.blogCfg.raw["fediverse_name"].(string); ok && strings.TrimSpace(v) != "" {
+			dispName = strings.TrimSpace(v)
+		}
+		bio := app.blogCfg.Tagline
+		if v, ok := app.blogCfg.raw["fediverse_bio"].(string); ok && strings.TrimSpace(v) != "" {
+			bio = strings.TrimSpace(v)
+		}
+		actor := map[string]any{
 			"@context": []string{
 				"https://www.w3.org/ns/activitystreams",
 				"https://w3id.org/security/v1",
@@ -115,8 +259,8 @@ func (app *App) handleAPUsers(w http.ResponseWriter, r *http.Request) {
 			"id":                        actorURL,
 			"type":                      "Person",
 			"preferredUsername":         handle,
-			"name":                      app.blogCfg.SiteTitle,
-			"summary":                   app.blogCfg.Tagline,
+			"name":                      dispName,
+			"summary":                   bio,
 			"url":                       base,
 			"inbox":                     actorURL + "/inbox",
 			"outbox":                    actorURL + "/outbox",
@@ -127,7 +271,24 @@ func (app *App) handleAPUsers(w http.ResponseWriter, r *http.Request) {
 				"owner":        actorURL,
 				"publicKeyPem": pubPEM,
 			},
-		})
+		}
+		if v, ok := app.blogCfg.raw["fediverse_avatar"].(string); ok && strings.TrimSpace(v) != "" {
+			av := apResolveMediaURL(base, v)
+			actor["icon"] = map[string]string{
+				"type":      "Image",
+				"mediaType": apImageMIME(av),
+				"url":       av,
+			}
+		}
+		if v, ok := app.blogCfg.raw["fediverse_cover"].(string); ok && strings.TrimSpace(v) != "" {
+			cov := apResolveMediaURL(base, v)
+			actor["image"] = map[string]string{
+				"type":      "Image",
+				"mediaType": apImageMIME(cov),
+				"url":       cov,
+			}
+		}
+		writeAPJSON(w, http.StatusOK, actor)
 		return
 	}
 
@@ -149,19 +310,7 @@ func (app *App) handleAPUsers(w http.ResponseWriter, r *http.Request) {
 		case "Follow":
 			if actor != "" {
 				apMu.Lock()
-				followers := app.loadAPFollowers()
-				found := false
-				for _, f := range followers {
-					if f["actor"] == actor {
-						found = true
-						break
-					}
-				}
-				if !found {
-					inbox := actor + "/inbox"
-					followers = append(followers, map[string]string{"actor": actor, "inbox": inbox})
-					app.saveAPFollowers(followers)
-				}
+				app.addAPFollower(actor, actor+"/inbox")
 				apMu.Unlock()
 				// Send signed Accept asynchronously
 				go app.sendAPAccept(actorURL, actor, act)
@@ -169,14 +318,7 @@ func (app *App) handleAPUsers(w http.ResponseWriter, r *http.Request) {
 		case "Undo":
 			if obj, ok := act["object"].(map[string]any); ok && obj["type"] == "Follow" && actor != "" {
 				apMu.Lock()
-				followers := app.loadAPFollowers()
-				var kept []map[string]string
-				for _, f := range followers {
-					if f["actor"] != actor {
-						kept = append(kept, f)
-					}
-				}
-				app.saveAPFollowers(kept)
+				app.removeAPFollower(actor)
 				apMu.Unlock()
 			}
 		}

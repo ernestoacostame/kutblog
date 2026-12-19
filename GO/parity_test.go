@@ -126,3 +126,57 @@ func TestParityEndpointsAndEditorSidebar(t *testing.T) {
 		t.Fatalf("import.php expected 303, got %d", impRec.Code)
 	}
 }
+
+func TestFediverseActorParity(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(dir, "content", "articles"), 0o755)
+	_ = os.MkdirAll(filepath.Join(dir, "content", "pages"), 0o755)
+	_ = os.MkdirAll(filepath.Join(dir, "content", "users"), 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{
+		"site_title":"SystemInside",
+		"base_url":"https://www.systeminside.net",
+		"active_plugins":["fediverse"],
+		"fediverse_username":"post",
+		"fediverse_name":"SystemInside",
+		"fediverse_bio":"Nuestro idioma es la Tecnología",
+		"fediverse_avatar":"https://www.systeminside.net/content/uploads/avatar.png",
+		"fediverse_cover":"https://www.systeminside.net/content/uploads/cover.webp"
+	}`), 0o644)
+	app := NewApp(&ServiceConfig{
+		ListenAddr:    "127.0.0.1:0",
+		DataDir:       dir,
+		SessionSecret: "test-secret",
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/users/post", nil)
+	rec := httptest.NewRecorder()
+	app.ServeHTTP(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("GET /users/post expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var actor map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &actor); err != nil {
+		t.Fatalf("decode actor json: %v", err)
+	}
+	if actor["preferredUsername"] != "post" || actor["name"] != "SystemInside" {
+		t.Fatalf("unexpected actor identity: %v", actor)
+	}
+	icon, ok := actor["icon"].(map[string]any)
+	if !ok || icon["url"] != "https://www.systeminside.net/content/uploads/avatar.png" || icon["mediaType"] != "image/png" {
+		t.Fatalf("expected icon in actor, got %v", actor["icon"])
+	}
+	img, ok := actor["image"].(map[string]any)
+	if !ok || img["url"] != "https://www.systeminside.net/content/uploads/cover.webp" || img["mediaType"] != "image/webp" {
+		t.Fatalf("expected image in actor, got %v", actor["image"])
+	}
+
+	wfReq := httptest.NewRequest(http.MethodGet, "/.well-known/webfinger?resource=acct:post@www.systeminside.net", nil)
+	wfRec := httptest.NewRecorder()
+	app.ServeHTTP(wfRec, wfReq)
+	if wfRec.Code != 200 {
+		t.Fatalf("webfinger expected 200, got %d", wfRec.Code)
+	}
+	if !strings.Contains(wfRec.Body.String(), `/users/post`) {
+		t.Fatalf("webfinger missing /users/post: %s", wfRec.Body.String())
+	}
+}

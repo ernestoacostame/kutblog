@@ -270,18 +270,25 @@ func (app *App) handleWebfinger(w http.ResponseWriter, r *http.Request) {
 	if host == "" {
 		host = r.Host
 	}
-	handle := "blog"
-	if res != "" && strings.HasPrefix(res, "acct:") {
+	handle := app.apBlogHandle()
+	if res != "" {
+		if !strings.HasPrefix(res, "acct:") {
+			http.Error(w, "Bad Request", http.StatusBadRequest)
+			return
+		}
 		parts := strings.SplitN(strings.TrimPrefix(res, "acct:"), "@", 2)
-		if parts[0] != "" {
-			handle = parts[0]
+		if len(parts) < 2 || strings.ToLower(parts[0]) != handle {
+			http.Error(w, "Usuario no encontrado.", http.StatusNotFound)
+			return
 		}
 	}
+	actorURL := base + "/users/" + handle
 	w.Header().Set("Content-Type", "application/jrd+json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"subject": fmt.Sprintf("acct:%s@%s", handle, host),
+		"aliases": []string{actorURL},
 		"links": []map[string]any{
-			{"rel": "self", "type": "application/activity+json", "href": base + "/users/" + handle},
+			{"rel": "self", "type": "application/activity+json", "href": actorURL},
 			{"rel": "http://webfinger.net/rel/profile-page", "type": "text/html", "href": base},
 		},
 	})
