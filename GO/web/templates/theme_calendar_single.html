@@ -53,10 +53,11 @@
           <audio controls preload="metadata" class="podcast-native-audio"><source src="{{.Post.PodcastMeta.AudioURL}}" type="audio/mpeg"></audio>
         </div>
         {{end}}
-        <div class="article-body single-content">{{safeHTML .Post.RenderedHTML}}</div>
+        <div class="calendar-prose">{{safeHTML .Post.RenderedHTML}}</div>
         {{if .Post.Tags}}
-        <div class="single-tags" style="margin-top:2rem;display:flex;flex-wrap:wrap;gap:0.5rem">
-          {{range .Post.Tags}}<a href="/tag/{{.}}" class="card-cat-link">#{{.}}</a>{{end}}
+        <div class="single-tags-list">
+          <span class="tags-title">Etiquetas:</span>
+          {{range .Post.Tags}}<a href="/tag/{{.}}" class="single-tag-chip">#{{.}}</a>{{end}}
         </div>
         {{end}}
       </article>

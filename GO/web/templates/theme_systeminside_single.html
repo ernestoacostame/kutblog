@@ -36,7 +36,7 @@
         {{range .Post.Categories}}<a href="/category/{{.}}" class="post-cat">{{.}}</a>{{end}}
       </div>
       {{if .Post.FeaturedImage}}<p style="margin-bottom:1.25rem"><img src="{{.Post.FeaturedImage}}" alt="{{.Post.Title}}" style="max-width:100%;height:auto"></p>{{end}}
-      <div class="post-content" style="font-family:var(--font-body);line-height:1.75">{{safeHTML .Post.RenderedHTML}}</div>
+      <div class="prose post-content">{{safeHTML .Post.RenderedHTML}}</div>
       {{if .Post.Tags}}
       <div style="margin-top:1.75rem;display:flex;flex-wrap:wrap;gap:0.45rem">
         {{range .Post.Tags}}<a href="/tag/{{.}}" class="post-cat">#{{.}}</a>{{end}}
