@@ -116,7 +116,7 @@ func (app *App) handleAPUsers(w http.ResponseWriter, r *http.Request) {
 			"type":                      "Person",
 			"preferredUsername":         handle,
 			"name":                      app.blogCfg.SiteTitle,
-			"summary":                   app.blogCfg.SiteDesc,
+			"summary":                   app.blogCfg.Tagline,
 			"url":                       base,
 			"inbox":                     actorURL + "/inbox",
 			"outbox":                    actorURL + "/outbox",
