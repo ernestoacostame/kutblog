@@ -42,6 +42,30 @@
         {{range .Post.Tags}}<a href="/tag/{{.}}" class="post-cat">#{{.}}</a>{{end}}
       </div>
       {{end}}
+      {{if and (ne .Type "pages") .Post.MastodonURL}}
+      <section class="comments-fediverse-card" id="mastodon-comments">
+        <div class="comments-card-header">
+          <div class="comments-title"><span>Respuestas desde el Fediverso</span></div>
+          <a href="{{.Post.MastodonURL}}" target="_blank" rel="noopener noreferrer" class="btn-reply-fediverse">Responder en Mastodon ↗</a>
+        </div>
+        <div id="mastodon-comments-list" class="comments-stream"><p class="comments-loading">Cargando conversación federada…</p></div>
+      </section>
+      <script>
+      (function(){
+        const url = ({{.Post.MastodonURL}});
+        if(!url) return;
+        const m = url.match(/https?:\/\/([^/]+)\/@([^/]+)\/(\d+)/);
+        if(!m) return;
+        const c = document.getElementById('mastodon-comments-list');
+        fetch('https://'+m[1]+'/api/v1/statuses/'+m[3]+'/context').then(r=>r.json()).then(d=>{
+          const ds = d.descendants||[];
+          if(!ds.length){ c.innerHTML='<p class="comments-empty">No hay respuestas aún.</p>'; return; }
+          const esc = s => String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+          c.innerHTML = ds.map(x=>'<div class="fediverse-comment-item"><img src="'+esc(x.account?.avatar_static||x.account?.avatar||'')+'" class="fedi-avatar" loading="lazy"><div class="fedi-content"><div class="fedi-meta"><strong>'+esc(x.account?.display_name||x.account?.username||'')+'</strong><span class="fedi-handle">@'+esc(x.account?.acct||'')+'</span></div><div class="fedi-body">'+(x.content||'')+'</div></div></div>').join('');
+        }).catch(()=>{ c.innerHTML='<p class="comments-empty">No se pudieron cargar los comentarios.</p>'; });
+      })();
+      </script>
+      {{end}}
     </article>
   </main>
   <aside class="site-sidebar">
