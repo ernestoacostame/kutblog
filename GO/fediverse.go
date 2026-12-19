@@ -235,58 +235,10 @@ func (app *App) handleAPUsers(w http.ResponseWriter, r *http.Request) {
 	actorURL := base + "/users/" + handle
 
 	if len(segs) == 1 {
-		pubPEM, _, err := app.ensureBlogKeypair()
+		actor, err := app.buildAPActorPayload(base, handle)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
-		}
-		dispName := app.blogCfg.SiteTitle
-		if dispName == "" {
-			dispName = "KutBlog"
-		}
-		if v, ok := app.blogCfg.raw["fediverse_name"].(string); ok && strings.TrimSpace(v) != "" {
-			dispName = strings.TrimSpace(v)
-		}
-		bio := app.blogCfg.Tagline
-		if v, ok := app.blogCfg.raw["fediverse_bio"].(string); ok && strings.TrimSpace(v) != "" {
-			bio = strings.TrimSpace(v)
-		}
-		actor := map[string]any{
-			"@context": []string{
-				"https://www.w3.org/ns/activitystreams",
-				"https://w3id.org/security/v1",
-			},
-			"id":                        actorURL,
-			"type":                      "Person",
-			"preferredUsername":         handle,
-			"name":                      dispName,
-			"summary":                   bio,
-			"url":                       base,
-			"inbox":                     actorURL + "/inbox",
-			"outbox":                    actorURL + "/outbox",
-			"followers":                 actorURL + "/followers",
-			"manuallyApprovesFollowers": false,
-			"publicKey": map[string]string{
-				"id":           actorURL + "#main-key",
-				"owner":        actorURL,
-				"publicKeyPem": pubPEM,
-			},
-		}
-		if v, ok := app.blogCfg.raw["fediverse_avatar"].(string); ok && strings.TrimSpace(v) != "" {
-			av := apResolveMediaURL(base, v)
-			actor["icon"] = map[string]string{
-				"type":      "Image",
-				"mediaType": apImageMIME(av),
-				"url":       av,
-			}
-		}
-		if v, ok := app.blogCfg.raw["fediverse_cover"].(string); ok && strings.TrimSpace(v) != "" {
-			cov := apResolveMediaURL(base, v)
-			actor["image"] = map[string]string{
-				"type":      "Image",
-				"mediaType": apImageMIME(cov),
-				"url":       cov,
-			}
 		}
 		writeAPJSON(w, http.StatusOK, actor)
 		return
@@ -366,6 +318,95 @@ func (app *App) handleAPUsers(w http.ResponseWriter, r *http.Request) {
 
 	default:
 		http.NotFound(w, r)
+	}
+}
+
+func (app *App) buildAPActorPayload(base, handle string) (map[string]any, error) {
+	pubPEM, _, err := app.ensureBlogKeypair()
+	if err != nil {
+		return nil, err
+	}
+	actorURL := base + "/users/" + handle
+	dispName := app.blogCfg.SiteTitle
+	if dispName == "" {
+		dispName = "KutBlog"
+	}
+	if v, ok := app.blogCfg.raw["fediverse_name"].(string); ok && strings.TrimSpace(v) != "" {
+		dispName = strings.TrimSpace(v)
+	}
+	bio := app.blogCfg.Tagline
+	if v, ok := app.blogCfg.raw["fediverse_bio"].(string); ok && strings.TrimSpace(v) != "" {
+		bio = strings.TrimSpace(v)
+	}
+	actor := map[string]any{
+		"@context": []string{
+			"https://www.w3.org/ns/activitystreams",
+			"https://w3id.org/security/v1",
+		},
+		"id":                        actorURL,
+		"type":                      "Person",
+		"preferredUsername":         handle,
+		"name":                      dispName,
+		"summary":                   bio,
+		"url":                       base,
+		"inbox":                     actorURL + "/inbox",
+		"outbox":                    actorURL + "/outbox",
+		"followers":                 actorURL + "/followers",
+		"manuallyApprovesFollowers": false,
+		"publicKey": map[string]string{
+			"id":           actorURL + "#main-key",
+			"owner":        actorURL,
+			"publicKeyPem": pubPEM,
+		},
+	}
+	if v, ok := app.blogCfg.raw["fediverse_avatar"].(string); ok && strings.TrimSpace(v) != "" {
+		av := apResolveMediaURL(base, v)
+		actor["icon"] = map[string]string{
+			"type":      "Image",
+			"mediaType": apImageMIME(av),
+			"url":       av,
+		}
+	}
+	if v, ok := app.blogCfg.raw["fediverse_cover"].(string); ok && strings.TrimSpace(v) != "" {
+		cov := apResolveMediaURL(base, v)
+		actor["image"] = map[string]string{
+			"type":      "Image",
+			"mediaType": apImageMIME(cov),
+			"url":       cov,
+		}
+	}
+	return actor, nil
+}
+
+func (app *App) apBroadcastActorUpdate() {
+	if !app.blogCfg.HasPlugin("fediverse") {
+		return
+	}
+	base := strings.TrimRight(app.blogCfg.BaseURL, "/")
+	if base == "" {
+		return
+	}
+	handle := app.apBlogHandle()
+	actorURL := base + "/users/" + handle
+	actorObj, err := app.buildAPActorPayload(base, handle)
+	if err != nil {
+		return
+	}
+	act := map[string]any{
+		"@context": []string{
+			"https://www.w3.org/ns/activitystreams",
+			"https://w3id.org/security/v1",
+		},
+		"id":     fmt.Sprintf("%s/activities/update-%d", actorURL, time.Now().Unix()),
+		"type":   "Update",
+		"actor":  actorURL,
+		"to":     []string{"https://www.w3.org/ns/activitystreams#Public"},
+		"object": actorObj,
+	}
+	for _, f := range app.loadAPFollowers() {
+		if inbox := f["inbox"]; inbox != "" {
+			_ = app.signAndSendAPBlog(actorURL, inbox, act)
+		}
 	}
 }
 

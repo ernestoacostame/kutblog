@@ -332,6 +332,7 @@ func (app *App) handleAdminExtra(w http.ResponseWriter, r *http.Request, user st
 							"mastodon_url":          r.FormValue("admin_mastodon_url"),
 							"admin_mastodon_handle": r.FormValue("admin_mastodon_handle"),
 						})
+						go app.apBroadcastActorUpdate()
 						msg = "Ajustes y perfil del Fediverso actualizados."
 					}
 				case "kutpod":
