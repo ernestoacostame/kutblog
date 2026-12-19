@@ -221,14 +221,20 @@ func (app *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Serve assets, media, uploads directly from data_dir
 	if strings.HasPrefix(p, "/media/") || strings.HasPrefix(p, "/admin/media/") || strings.HasPrefix(p, "/uploads/") ||
 		strings.HasPrefix(p, "/assets/") || strings.HasPrefix(p, "/admin/assets/") {
+		baseDir := filepath.Clean(app.svcCfg.DataDir)
 		rel := strings.TrimPrefix(p, "/admin")
 		rel = strings.TrimPrefix(rel, "/")
-		fp := filepath.Join(app.svcCfg.DataDir, filepath.Clean(rel))
-		if strings.HasPrefix(fp, app.svcCfg.DataDir) {
+		cleanRel := filepath.Clean(rel)
+		if strings.HasPrefix(cleanRel, "..") || strings.Contains(rel, "\x00") {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+		fp := filepath.Join(baseDir, cleanRel)
+		if strings.HasPrefix(fp, baseDir+string(filepath.Separator)) {
 			http.ServeFile(w, r, fp)
 			return
 		}
-		http.NotFound(w, r)
+		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
 

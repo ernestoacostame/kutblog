@@ -1,9 +1,14 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"flag"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 )
 
@@ -26,8 +31,21 @@ func main() {
 		IdleTimeout:       120 * time.Second,
 	}
 
-	log.Printf("KutBlog (Go) escuchando en http://%s (data_dir=%s)", svcCfg.ListenAddr, svcCfg.DataDir)
-	if err := srv.ListenAndServe(); err != nil {
-		log.Fatal(err)
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+
+	go func() {
+		log.Printf("KutBlog (Go) escuchando en http://%s (data_dir=%s)", svcCfg.ListenAddr, svcCfg.DataDir)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatal(err)
+		}
+	}()
+
+	<-stop
+	log.Printf("Apagando KutBlog (Go) de forma segura...")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(ctx); err != nil {
+		log.Printf("Error durante shutdown: %v", err)
 	}
 }
