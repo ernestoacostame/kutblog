@@ -2802,14 +2802,31 @@ function openPreview() {
   const excerpt = document.querySelector('[name="excerpt"]')?.value || '';
   const status  = document.getElementById('status-select')?.value || 'draft';
   
-  // If we have a saved post, use the proper preview URL
-  if (postSlug) {
-    const url = adminBase + '/preview.php?type=' + encodeURIComponent(postType)
-              + '&slug=' + encodeURIComponent(postSlug)
-              + '&t=' + Date.now();
-    window.open(url, '_blank');
-    return;
+  // Submit live editor content via POST so unsaved changes appear immediately in preview
+  const f = document.createElement('form');
+  f.method = 'POST';
+  f.target = '_blank';
+  f.action = adminBase + '/preview.php?type=' + encodeURIComponent(postType)
+    + (postSlug ? '&slug=' + encodeURIComponent(postSlug) : '')
+    + '&t=' + Date.now();
+  const addField = (k, v) => {
+    const inp = document.createElement('input');
+    inp.type = 'hidden';
+    inp.name = k;
+    inp.value = v;
+    f.appendChild(inp);
+  };
+  addField('title', title);
+  addField('content', content);
+  addField('excerpt', excerpt);
+  addField('status', status);
+  if (window.KUTBLOG_EDITOR && window.KUTBLOG_EDITOR.csrf) {
+    addField('csrf', window.KUTBLOG_EDITOR.csrf);
   }
+  document.body.appendChild(f);
+  f.submit();
+  document.body.removeChild(f);
+  return;
   
   // For unsaved posts, create a temporary preview
   const accent  = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#e05c1a';

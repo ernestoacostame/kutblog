@@ -359,12 +359,43 @@ func (app *App) handlePodcastsPublic(w http.ResponseWriter, r *http.Request) {
 
 func (app *App) handleAdminPreview(w http.ResponseWriter, r *http.Request) {
 	ct := r.URL.Query().Get("type")
-	slug := r.URL.Query().Get("slug")
-	if slug == "" || (ct != "articles" && ct != "pages") {
-		http.Error(w, "Missing type or slug.", http.StatusBadRequest)
-		return
+	if ct != "pages" {
+		ct = "articles"
 	}
-	post := app.store.Get(ct, slug)
+	slug := r.URL.Query().Get("slug")
+	var post *ContentItem
+	if slug != "" {
+		if existing := app.store.Get(ct, slug); existing != nil {
+			cp := *existing
+			post = &cp
+		}
+	}
+	if r.Method == http.MethodPost {
+		_ = r.ParseForm()
+		if post == nil {
+			post = &ContentItem{
+				Slug:      slug,
+				CreatedAt: time.Now().Format(time.RFC3339),
+			}
+		}
+		if t := r.FormValue("title"); t != "" {
+			post.Title = t
+		}
+		if c := r.FormValue("content"); c != "" {
+			post.Content = c
+			post.RenderedHTML = app.store.renderBody(c)
+			plain := strings.TrimSpace(reWhitespace.ReplaceAllString(reHTMLTags.ReplaceAllString(post.RenderedHTML, " "), " "))
+			if plain != "" {
+				post.WordCount = len(strings.Fields(plain))
+			}
+		}
+		if ex := r.FormValue("excerpt"); ex != "" {
+			post.Excerpt = ex
+		}
+		if st := r.FormValue("status"); st != "" {
+			post.Status = st
+		}
+	}
 	if post == nil {
 		http.Error(w, "Article not found.", http.StatusNotFound)
 		return
