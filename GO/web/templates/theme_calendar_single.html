@@ -60,6 +60,64 @@
           {{range .Post.Tags}}<a href="/tag/{{.}}" class="single-tag-chip">#{{.}}</a>{{end}}
         </div>
         {{end}}
+        <div class="single-bottom-bar">
+          <a href="/" class="back-timeline-btn">← {{if eq .Type "pages"}}Volver al inicio{{else}}Volver a la cronología{{end}}</a>
+          <button type="button" class="btn-share" onclick="navigator.clipboard&&navigator.clipboard.writeText(location.href)">Copiar enlace</button>
+        </div>
+        {{if and (ne .Type "pages") .Post.MastodonURL}}
+        <section class="comments-fediverse-card" id="mastodon-comments">
+          <div class="comments-card-header">
+            <div class="comments-title">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                <path d="M21.327 8.566c0-4.339-2.843-5.61-2.843-5.61-1.433-.658-3.894-.935-6.451-.956h-.063c-2.557.021-5.016.298-6.45.956 0 0-2.843 1.272-2.843 5.61 0 .993-.019 2.18.049 3.48.2 3.822 2.109 7.423 5.294 7.609 2.05.12 3.864-.53 4.908-1.144l-.105-1.55c-1.353.432-2.73.468-4.04.14-1.286-.32-1.92-1.12-1.996-2.072 1.05.257 2.14.398 3.25.407.72.006 1.44-.04 2.16-.135 2.17-.286 4.07-.94 4.07-3.21 0-.69-.02-1.42-.04-2.19-.04-1.57-.12-3.08-.12-3.08zm-3.32 5.09h-1.97v-4.57c0-1.18-.5-1.78-1.5-1.78-1.1 0-1.65.71-1.65 2.14v2.7h-1.74v-2.7c0-1.43-.55-2.14-1.65-2.14-1 0-1.5.6-1.5 1.78v4.57H5.97v-4.81c0-1.18.3-2.12.91-2.81.63-.7 1.48-1.06 2.53-1.06 1.23 0 2.19.47 2.87 1.42l.68 1.15.68-1.15c.68-.95 1.64-1.42 2.87-1.42 1.05 0 1.9.36 2.53 1.06.61.69.91 1.63.91 2.81v4.81z"/>
+              </svg>
+              <span>Respuestas desde el Fediverso</span>
+            </div>
+            <a href="{{.Post.MastodonURL}}" target="_blank" rel="noopener noreferrer" class="btn-reply-fediverse">Responder en Mastodon ↗</a>
+          </div>
+          <div id="mastodon-comments-list" class="comments-stream">
+            <p class="comments-loading">Cargando conversación federada…</p>
+          </div>
+        </section>
+        <script>
+        (function() {
+          const url = {{.Post.MastodonURL}};
+          if (!url) return;
+          const match = url.match(/https?:\/\/([^/]+)\/@([^/]+)\/(\d+)/);
+          if (!match) return;
+          const [, instance, , statusId] = match;
+          const container = document.getElementById('mastodon-comments-list');
+          fetch('https://' + instance + '/api/v1/statuses/' + statusId + '/context')
+            .then(r => r.json())
+            .then(data => {
+              const descendants = data.descendants || [];
+              if (descendants.length === 0) {
+                container.innerHTML = '<p class="comments-empty">No hay respuestas aún. ¡Sé el primero en responder desde Mastodon!</p>';
+                return;
+              }
+              const escHtml = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+              const safeImgUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u.trim())) ? escHtml(u.trim()) : '';
+              let html = '';
+              descendants.forEach(d => {
+                const date = new Date(d.created_at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+                const avatar = safeImgUrl(d.account?.avatar_static || d.account?.avatar);
+                const displayName = escHtml(d.account?.display_name || d.account?.username || '');
+                const acct = escHtml(d.account?.acct || '');
+                html += '<div class="fediverse-comment-item">'
+                  + '<img src="' + avatar + '" alt="' + displayName + '" class="fedi-avatar" loading="lazy">'
+                  + '<div class="fedi-content">'
+                  + '<div class="fedi-meta"><strong class="fedi-name">' + displayName + '</strong><span class="fedi-handle">@' + acct + '</span><span class="meta-dot">·</span><time class="fedi-date">' + date + '</time></div>'
+                  + '<div class="fedi-body">' + (d.content || '') + '</div>'
+                  + '</div></div>';
+              });
+              container.innerHTML = html;
+            })
+            .catch(() => {
+              container.innerHTML = '<p class="comments-empty">No se pudieron cargar los comentarios en este momento.</p>';
+            });
+        })();
+        </script>
+        {{end}}
       </article>
       <aside class="calendar-timeline-aside">
         <div class="timeline-sticky-box">
