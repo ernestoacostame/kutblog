@@ -13,8 +13,7 @@
 <header class="site-header">
   <div class="header-inner">
     <a href="/" class="site-logo">
-      {{if .BlogCfg.SiteLogo}}<img src="{{.BlogCfg.SiteLogo}}" alt="{{.SiteTitle}}" class="site-logo-img">{{end}}
-      <span class="logo-main">{{.SiteTitle}}</span>
+      {{if .BlogCfg.SiteLogo}}<img src="{{.BlogCfg.SiteLogo}}" alt="{{.SiteTitle}}" class="site-logo-img">{{else}}<span class="logo-main">{{.SiteTitle}}</span>{{end}}
     </a>
     <button class="hamburger" id="menu-btn" aria-label="Menú" aria-expanded="false"><span></span><span></span><span></span></button>
   </div>

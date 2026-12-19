@@ -14,8 +14,7 @@
 <header class="site-header">
   <div class="site-container header-inner">
     <a href="/" class="brand-link">
-      {{if .BlogCfg.SiteLogo}}<img src="{{.BlogCfg.SiteLogo}}" alt="{{.SiteTitle}}" class="site-logo-img">{{else}}<span class="brand-icon">K</span>{{end}}
-      <span>{{.SiteTitle}}</span>
+      {{if .BlogCfg.SiteLogo}}<img src="{{.BlogCfg.SiteLogo}}" alt="{{.SiteTitle}}" class="site-logo-img">{{else}}<span class="brand-icon">K</span><span>{{.SiteTitle}}</span>{{end}}
     </a>
     <nav class="nav-links">
       <a href="/" class="active">Inicio</a>
