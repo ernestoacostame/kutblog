@@ -407,3 +407,116 @@ func (app *App) handleAdminPreview(w http.ResponseWriter, r *http.Request) {
 		"IsDraft":   post.Status != "published",
 	})
 }
+
+// ── Fediverse Account (Mastodon API Toot Publish / Delete) ────────────────────
+
+func (app *App) loadFediverseAccountConfig() (instanceURL, accessToken, visibility, accountAcct string, autoPublish bool) {
+	visibility = "public"
+	faFile := filepath.Join(app.svcCfg.DataDir, "content", "fediverse_account.json")
+	if b, err := os.ReadFile(faFile); err == nil {
+		var m map[string]any
+		if json.Unmarshal(b, &m) == nil {
+			if v, ok := m["instance_url"].(string); ok {
+				instanceURL = strings.TrimRight(strings.TrimSpace(v), "/")
+			}
+			if v, ok := m["access_token"].(string); ok {
+				accessToken = strings.TrimSpace(v)
+			}
+			if v, ok := m["visibility"].(string); ok && v != "" {
+				visibility = v
+			}
+			if v, ok := m["account_acct"].(string); ok {
+				accountAcct = v
+			}
+			if v, ok := m["auto_publish"].(bool); ok {
+				autoPublish = v
+			}
+		}
+	}
+	return
+}
+
+func (app *App) faPublishArticle(it *ContentItem, force bool) (string, error) {
+	if it == nil || it.Status != "published" {
+		return "", fmt.Errorf("el artículo no está publicado")
+	}
+	if !force && it.MastodonURL != "" {
+		return it.MastodonURL, nil
+	}
+	inst, tok, vis, _, _ := app.loadFediverseAccountConfig()
+	if inst == "" || tok == "" {
+		return "", fmt.Errorf("fediverse_account sin instance_url o access_token")
+	}
+	base := strings.TrimRight(app.blogCfg.BaseURL, "/")
+	link := base + "/article/" + url.PathEscape(it.Slug)
+	body := strings.TrimSpace(it.Title)
+	ex := strings.TrimSpace(it.Excerpt)
+	if ex != "" && ex != body {
+		body += "\n\n" + ex
+	}
+	runes := []rune(body)
+	if len(runes) > 440 {
+		body = strings.TrimSpace(string(runes[:439])) + "…"
+	}
+	statusText := strings.TrimSpace(body) + "\n\n" + link
+
+	payload := map[string]any{
+		"status":     statusText,
+		"visibility": vis,
+	}
+	b, _ := json.Marshal(payload)
+	req, err := http.NewRequest(http.MethodPost, inst+"/api/v1/statuses", strings.NewReader(string(b)))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+tok)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+
+	client := &http.Client{Timeout: 12 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	var resMap map[string]any
+	_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&resMap)
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		if u, ok := resMap["url"].(string); ok && u != "" {
+			return u, nil
+		}
+	}
+	return "", fmt.Errorf("mastodon HTTP %d: %v", resp.StatusCode, resMap["error"])
+}
+
+func (app *App) faDeleteStatus(mastodonURL string) error {
+	if mastodonURL == "" {
+		return nil
+	}
+	inst, tok, _, _, _ := app.loadFediverseAccountConfig()
+	if inst == "" || tok == "" {
+		return fmt.Errorf("fediverse_account sin instance_url o access_token")
+	}
+	u, err := url.Parse(strings.TrimSpace(mastodonURL))
+	if err != nil {
+		return err
+	}
+	segs := strings.Split(strings.Trim(u.Path, "/"), "/")
+	if len(segs) == 0 || segs[len(segs)-1] == "" {
+		return fmt.Errorf("no se pudo extraer status ID")
+	}
+	statusID := segs[len(segs)-1]
+	req, err := http.NewRequest(http.MethodDelete, inst+"/api/v1/statuses/"+url.PathEscape(statusID), nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+tok)
+	req.Header.Set("Accept", "application/json")
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	return nil
+}

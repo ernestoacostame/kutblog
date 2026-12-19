@@ -829,6 +829,25 @@ func (app *App) handleAdminEditor(w http.ResponseWriter, r *http.Request, user s
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		if ct == "articles" && app.blogCfg.HasPlugin("fediverse-account") && !app.blogCfg.HasPlugin("fediverse") {
+			faAction := r.FormValue("fa_action")
+			if (r.FormValue("fa_delete") == "1" || faAction == "delete_toot") && it.MastodonURL != "" {
+				if err := app.faDeleteStatus(it.MastodonURL); err == nil {
+					if savedItem := app.store.Get(ct, newSlug); savedItem != nil {
+						savedItem.MastodonURL = ""
+						_, _ = app.store.Save(ct, savedItem, newSlug)
+					}
+				}
+			} else if it.Status == "published" && (r.FormValue("fa_publish") == "1" || r.FormValue("fa_resend") == "1" || faAction == "republish_toot") {
+				force := r.FormValue("fa_resend") == "1" || faAction == "republish_toot"
+				if tootURL, err := app.faPublishArticle(it, force); err == nil && tootURL != "" {
+					if savedItem := app.store.Get(ct, newSlug); savedItem != nil {
+						savedItem.MastodonURL = tootURL
+						_, _ = app.store.Save(ct, savedItem, newSlug)
+					}
+				}
+			}
+		}
 		if ct == "articles" && app.blogCfg.HasPlugin("newsletter") && it.Status == "published" {
 			alreadySent := it.NewsletterSentAt != ""
 			shouldSend := (alreadySent && r.FormValue("newsletter_resend") == "1") || (!alreadySent && r.FormValue("newsletter_broadcast") == "1")
@@ -936,14 +955,7 @@ func (app *App) handleAdminEditor(w http.ResponseWriter, r *http.Request, user s
 	var faAccountAcct string
 	var faAutoPublish bool
 	if app.blogCfg.HasPlugin("fediverse-account") {
-		if faRaw, ok := app.blogCfg.raw["fediverse_account"].(map[string]any); ok {
-			if v, ok := faRaw["account_acct"].(string); ok {
-				faAccountAcct = v
-			}
-			if v, ok := faRaw["auto_publish"].(bool); ok {
-				faAutoPublish = v
-			}
-		}
+		_, _, _, faAccountAcct, faAutoPublish = app.loadFediverseAccountConfig()
 	}
 	app.renderAdmin(w, "admin_editor.html", ct, pageTitle, user, map[string]any{
 		"ContentType":     ct,
