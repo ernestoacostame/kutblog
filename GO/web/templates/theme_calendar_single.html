@@ -1,144 +1,189 @@
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>{{.Post.Title}} — {{.SiteTitle}}</title>
-<link href="/assets/fonts.css" rel="stylesheet">
-<script>(function(){try{var t=localStorage.getItem('kut_theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
-<style>:root { --accent: {{.BlogCfg.ThemeColor}}; --accent-rgb: {{.BlogCfg.AccentRGB}}; }</style>
-<link rel="stylesheet" href="/static/themes/calendar.css">
-<link rel="icon" href="{{if .BlogCfg.SiteFavicon}}{{.BlogCfg.SiteFavicon}}{{else}}/favicon.ico{{end}}">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{.Post.Title}} — {{.SiteTitle}}</title>
+  <link href="/assets/fonts.css" rel="stylesheet">
+  <script>(function () { try { var t = localStorage.getItem('kut_theme'); if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); } catch (e) { } })();</script>
+  <style>
+    :root {
+      --accent: {
+          {
+          .BlogCfg.ThemeColor
+        }
+      }
+
+      ;
+
+      --accent-rgb: {
+          {
+          .BlogCfg.AccentRGB
+        }
+      }
+
+      ;
+    }
+  </style>
+  <link rel="stylesheet" href="/static/themes/calendar.css">
+  <link rel="icon" href="{{if .BlogCfg.SiteFavicon}}{{.BlogCfg.SiteFavicon}}{{else}}/favicon.ico{{end}}">
 </head>
+
 <body>
-<header class="calendar-header">
-  <div class="calendar-header-inner">
-    <a href="/" class="brand-link">
-      {{if .BlogCfg.SiteLogo}}<img src="{{.BlogCfg.SiteLogo}}" alt="{{.SiteTitle}}" class="site-logo-img">{{else}}<span class="brand-icon">K</span>{{end}}
-      <span>{{.SiteTitle}}</span>
-    </a>
-    <nav class="nav-links">
-      <a href="/" class="nav-item">Inicio</a>
-      {{range .NavPages}}<a href="/page/{{.Slug}}" class="nav-item">{{.Title}}</a>{{end}}
-    </nav>
-    <div class="header-actions">
-      <button class="icon-btn" id="theme-toggle-btn" title="Cambiar tema"><svg id="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" style="display:none"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line></svg><svg id="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" style="display:none"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg></button>
+  <header class="calendar-header">
+    <div class="calendar-header-inner">
+      <a href="/" class="brand-link">
+        {{if .BlogCfg.SiteLogo}}<img src="{{.BlogCfg.SiteLogo}}" alt="{{.SiteTitle}}"
+          class="site-logo-img">{{else}}<span class="brand-icon">K</span>{{end}}
+        <span>{{.SiteTitle}}</span>
+      </a>
+      <nav class="nav-links">
+        <a href="/" class="nav-item">Inicio</a>
+        {{range .NavPages}}<a href="/page/{{.Slug}}" class="nav-item">{{.Title}}</a>{{end}}
+      </nav>
+      <div class="header-actions">
+        <button class="icon-btn" id="theme-toggle-btn" title="Cambiar tema"><svg id="icon-sun" viewBox="0 0 24 24"
+            width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" style="display:none">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="23"></line>
+          </svg><svg id="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+            stroke-width="2" style="display:none">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg></button>
+      </div>
     </div>
-  </div>
-</header>
-<main class="calendar-site-main">
-  <div class="calendar-container">
-    <div class="calendar-two-columns calendar-single-layout">
-      <article class="calendar-article-col" id="article-content-wrapper">
-        <div class="single-top-bar">
-          <a href="/" class="back-timeline-btn">← Volver a la cronología</a>
-        </div>
-        <header class="single-header">
-          <div class="single-meta">
-            <div class="card-date-badge"><span class="badge-day">{{dayNum .Post.CreatedAt}}</span> <span class="badge-month">{{monthShort .Post.CreatedAt}}</span></div>
-            <div class="single-meta-chips">
-              {{range .Post.Categories}}<a href="/category/{{.}}" class="card-cat-link">{{.}}</a><span class="meta-dot">·</span>{{end}}
-              <span class="card-readtime">{{readTime .Post.WordCount}} min de lectura</span>
+  </header>
+  <main class="calendar-site-main">
+    <div class="calendar-container">
+      <div class="calendar-two-columns calendar-single-layout">
+        <article class="calendar-article-col" id="article-content-wrapper">
+          <div class="single-top-bar">
+            <a href="/" class="back-timeline-btn">← Volver a la cronología</a>
+          </div>
+          <header class="single-header">
+            <div class="single-meta">
+              <div class="card-date-badge"><span class="badge-day">{{dayNum .Post.CreatedAt}}</span> <span
+                  class="badge-month">{{monthShort .Post.CreatedAt}}</span></div>
+              <div class="single-meta-chips">
+                {{range .Post.Categories}}<a href="/category/{{.}}" class="card-cat-link">{{.}}</a><span
+                  class="meta-dot">·</span>{{end}}
+                <span class="card-readtime">{{readTime .Post.WordCount}} min de lectura</span>
+              </div>
             </div>
+            <h1 class="single-title">{{.Post.Title}}</h1>
+            {{if .Post.Excerpt}}<p class="single-excerpt">{{.Post.Excerpt}}</p>{{end}}
+          </header>
+          {{if .Post.FeaturedImage}}
+          <div class="single-featured-image"><img src="{{.Post.FeaturedImage}}" alt="{{.Post.Title}}"></div>
+          {{end}}
+          {{if and .Post.PodcastMeta .Post.PodcastMeta.AudioURL}}
+          <div class="podcast-player-box">
+            <div class="podcast-player-badge">🎙️ Episodio de Podcast</div>
+            <audio controls preload="metadata" class="podcast-native-audio">
+              <source src="{{.Post.PodcastMeta.AudioURL}}" type="audio/mpeg">
+            </audio>
           </div>
-          <h1 class="single-title">{{.Post.Title}}</h1>
-          {{if .Post.Excerpt}}<p class="single-excerpt">{{.Post.Excerpt}}</p>{{end}}
-        </header>
-        {{if .Post.FeaturedImage}}
-        <div class="single-featured-image"><img src="{{.Post.FeaturedImage}}" alt="{{.Post.Title}}"></div>
-        {{end}}
-        {{if and .Post.PodcastMeta .Post.PodcastMeta.AudioURL}}
-        <div class="podcast-player-box">
-          <div class="podcast-player-badge">🎙️ Episodio de Podcast</div>
-          <audio controls preload="metadata" class="podcast-native-audio"><source src="{{.Post.PodcastMeta.AudioURL}}" type="audio/mpeg"></audio>
-        </div>
-        {{end}}
-        <div class="calendar-prose">{{safeHTML .Post.RenderedHTML}}</div>
-        {{if .Post.Tags}}
-        <div class="single-tags-list">
-          <span class="tags-title">Etiquetas:</span>
-          {{range .Post.Tags}}<a href="/tag/{{.}}" class="single-tag-chip">#{{.}}</a>{{end}}
-        </div>
-        {{end}}
-        <div class="single-bottom-bar">
-          <a href="/" class="back-timeline-btn">← {{if eq .Type "pages"}}Volver al inicio{{else}}Volver a la cronología{{end}}</a>
-          <button type="button" class="btn-share" onclick="navigator.clipboard&&navigator.clipboard.writeText(location.href)">Copiar enlace</button>
-        </div>
-        {{if and (ne .Type "pages") .Post.MastodonURL}}
-        <section class="comments-fediverse-card" id="mastodon-comments">
-          <div class="comments-card-header">
-            <div class="comments-title">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
-                <path d="M21.327 8.566c0-4.339-2.843-5.61-2.843-5.61-1.433-.658-3.894-.935-6.451-.956h-.063c-2.557.021-5.016.298-6.45.956 0 0-2.843 1.272-2.843 5.61 0 .993-.019 2.18.049 3.48.2 3.822 2.109 7.423 5.294 7.609 2.05.12 3.864-.53 4.908-1.144l-.105-1.55c-1.353.432-2.73.468-4.04.14-1.286-.32-1.92-1.12-1.996-2.072 1.05.257 2.14.398 3.25.407.72.006 1.44-.04 2.16-.135 2.17-.286 4.07-.94 4.07-3.21 0-.69-.02-1.42-.04-2.19-.04-1.57-.12-3.08-.12-3.08zm-3.32 5.09h-1.97v-4.57c0-1.18-.5-1.78-1.5-1.78-1.1 0-1.65.71-1.65 2.14v2.7h-1.74v-2.7c0-1.43-.55-2.14-1.65-2.14-1 0-1.5.6-1.5 1.78v4.57H5.97v-4.81c0-1.18.3-2.12.91-2.81.63-.7 1.48-1.06 2.53-1.06 1.23 0 2.19.47 2.87 1.42l.68 1.15.68-1.15c.68-.95 1.64-1.42 2.87-1.42 1.05 0 1.9.36 2.53 1.06.61.69.91 1.63.91 2.81v4.81z"/>
-              </svg>
-              <span>Respuestas desde el Fediverso</span>
+          {{end}}
+          <div class="calendar-prose">{{safeHTML .Post.RenderedHTML}}</div>
+          {{if .Post.Tags}}
+          <div class="single-tags-list">
+            <span class="tags-title">Etiquetas:</span>
+            {{range .Post.Tags}}<a href="/tag/{{.}}" class="single-tag-chip">#{{.}}</a>{{end}}
+          </div>
+          {{end}}
+          <div class="single-bottom-bar">
+            <a href="/" class="back-timeline-btn">← {{if eq .Type "pages"}}Volver al inicio{{else}}Volver a la
+              cronología{{end}}</a>
+            <button type="button" class="btn-share"
+              onclick="navigator.clipboard&&navigator.clipboard.writeText(location.href)">Copiar enlace</button>
+          </div>
+          {{if and (ne .Type "pages") .Post.MastodonURL}}
+          <section class="comments-fediverse-card" id="mastodon-comments">
+            <div class="comments-card-header">
+              <div class="comments-title">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                  <path
+                    d="M21.327 8.566c0-4.339-2.843-5.61-2.843-5.61-1.433-.658-3.894-.935-6.451-.956h-.063c-2.557.021-5.016.298-6.45.956 0 0-2.843 1.272-2.843 5.61 0 .993-.019 2.18.049 3.48.2 3.822 2.109 7.423 5.294 7.609 2.05.12 3.864-.53 4.908-1.144l-.105-1.55c-1.353.432-2.73.468-4.04.14-1.286-.32-1.92-1.12-1.996-2.072 1.05.257 2.14.398 3.25.407.72.006 1.44-.04 2.16-.135 2.17-.286 4.07-.94 4.07-3.21 0-.69-.02-1.42-.04-2.19-.04-1.57-.12-3.08-.12-3.08zm-3.32 5.09h-1.97v-4.57c0-1.18-.5-1.78-1.5-1.78-1.1 0-1.65.71-1.65 2.14v2.7h-1.74v-2.7c0-1.43-.55-2.14-1.65-2.14-1 0-1.5.6-1.5 1.78v4.57H5.97v-4.81c0-1.18.3-2.12.91-2.81.63-.7 1.48-1.06 2.53-1.06 1.23 0 2.19.47 2.87 1.42l.68 1.15.68-1.15c.68-.95 1.64-1.42 2.87-1.42 1.05 0 1.9.36 2.53 1.06.61.69.91 1.63.91 2.81v4.81z" />
+                </svg>
+                <span>Respuestas desde el Fediverso</span>
+              </div>
+              <a href="{{.Post.MastodonURL}}" target="_blank" rel="noopener noreferrer"
+                class="btn-reply-fediverse">Responder en Mastodon ↗</a>
             </div>
-            <a href="{{.Post.MastodonURL}}" target="_blank" rel="noopener noreferrer" class="btn-reply-fediverse">Responder en Mastodon ↗</a>
-          </div>
-          <div id="mastodon-comments-list" class="comments-stream">
-            <p class="comments-loading">Cargando conversación federada…</p>
-          </div>
-        </section>
-        <script>
-        (function() {
-          const url = {{.Post.MastodonURL}};
-          if (!url) return;
-          const match = url.match(/https?:\/\/([^/]+)\/@([^/]+)\/(\d+)/);
-          if (!match) return;
-          const [, instance, , statusId] = match;
-          const container = document.getElementById('mastodon-comments-list');
-          fetch('https://' + instance + '/api/v1/statuses/' + statusId + '/context')
-            .then(r => r.json())
-            .then(data => {
-              const descendants = data.descendants || [];
-              if (descendants.length === 0) {
-                container.innerHTML = '<p class="comments-empty">No hay respuestas aún. ¡Sé el primero en responder desde Mastodon!</p>';
-                return;
-              }
-              const escHtml = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-              const safeImgUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u.trim())) ? escHtml(u.trim()) : '';
-              let html = '';
-              descendants.forEach(d => {
-                const date = new Date(d.created_at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
-                const avatar = safeImgUrl(d.account?.avatar_static || d.account?.avatar);
-                const displayName = escHtml(d.account?.display_name || d.account?.username || '');
-                const acct = escHtml(d.account?.acct || '');
-                html += '<div class="fediverse-comment-item">'
-                  + '<img src="' + avatar + '" alt="' + displayName + '" class="fedi-avatar" loading="lazy">'
-                  + '<div class="fedi-content">'
-                  + '<div class="fedi-meta"><strong class="fedi-name">' + displayName + '</strong><span class="fedi-handle">@' + acct + '</span><span class="meta-dot">·</span><time class="fedi-date">' + date + '</time></div>'
-                  + '<div class="fedi-body">' + (d.content || '') + '</div>'
-                  + '</div></div>';
+            <div id="mastodon-comments-list" class="comments-stream">
+              <p class="comments-loading">Cargando conversación federada…</p>
+            </div>
+          </section>
+          <script>
+            (function () {
+              const url = ({{.Post.MastodonURL}});
+            if (!url) return;
+            const match = url.match(/https?:\/\/([^/]+)\/@([^/]+)\/(\d+)/);
+            if (!match) return;
+            const [, instance, , statusId] = match;
+            const container = document.getElementById('mastodon-comments-list');
+            fetch('https://' + instance + '/api/v1/statuses/' + statusId + '/context')
+              .then(r => r.json())
+              .then(data => {
+                const descendants = data.descendants || [];
+                if (descendants.length === 0) {
+                  container.innerHTML = '<p class="comments-empty">No hay respuestas aún. ¡Sé el primero en responder desde Mastodon!</p>';
+                  return;
+                }
+                const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+                const safeImgUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u.trim())) ? escHtml(u.trim()) : '';
+                let html = '';
+                descendants.forEach(d => {
+                  const date = new Date(d.created_at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+                  const avatar = safeImgUrl(d.account?.avatar_static || d.account?.avatar);
+                  const displayName = escHtml(d.account?.display_name || d.account?.username || '');
+                  const acct = escHtml(d.account?.acct || '');
+                  html += '<div class="fediverse-comment-item">'
+                    + '<img src="' + avatar + '" alt="' + displayName + '" class="fedi-avatar" loading="lazy">'
+                    + '<div class="fedi-content">'
+                    + '<div class="fedi-meta"><strong class="fedi-name">' + displayName + '</strong><span class="fedi-handle">@' + acct + '</span><span class="meta-dot">·</span><time class="fedi-date">' + date + '</time></div>'
+                    + '<div class="fedi-body">' + (d.content || '') + '</div>'
+                    + '</div></div>';
+                });
+                container.innerHTML = html;
+              })
+              .catch(() => {
+                container.innerHTML = '<p class="comments-empty">No se pudieron cargar los comentarios en este momento.</p>';
               });
-              container.innerHTML = html;
-            })
-            .catch(() => {
-              container.innerHTML = '<p class="comments-empty">No se pudieron cargar los comentarios en este momento.</p>';
-            });
-        })();
-        </script>
-        {{end}}
-      </article>
-      <aside class="calendar-timeline-aside">
-        <div class="timeline-sticky-box">
-          <div class="calendar-active-widget">
-            <div class="widget-calendar-card">
-              <div class="cal-card-header"><span class="cal-card-month">{{monthShort .Post.CreatedAt}}</span><span class="cal-card-year">{{yearNum .Post.CreatedAt}}</span></div>
-              <div class="cal-card-body"><span class="cal-card-day">{{dayNum .Post.CreatedAt}}</span><span class="cal-card-weekday">{{weekdayEs .Post.CreatedAt}}</span></div>
+        }) ();
+          </script>
+          {{end}}
+        </article>
+        <aside class="calendar-timeline-aside">
+          <div class="timeline-sticky-box">
+            <div class="calendar-active-widget">
+              <div class="widget-calendar-card">
+                <div class="cal-card-header"><span class="cal-card-month">{{monthShort .Post.CreatedAt}}</span><span
+                    class="cal-card-year">{{yearNum .Post.CreatedAt}}</span></div>
+                <div class="cal-card-body"><span class="cal-card-day">{{dayNum .Post.CreatedAt}}</span><span
+                    class="cal-card-weekday">{{weekdayEs .Post.CreatedAt}}</span></div>
+              </div>
+              <div class="widget-post-info">
+                <div class="widget-label">Publicado el</div>
+                <div class="widget-active-title">{{fmtDate .Post.CreatedAt}}</div>
+              </div>
             </div>
-            <div class="widget-post-info"><div class="widget-label">Publicado el</div><div class="widget-active-title">{{fmtDate .Post.CreatedAt}}</div></div>
           </div>
-        </div>
-      </aside>
+        </aside>
+      </div>
     </div>
-  </div>
-</main>
-<footer class="calendar-footer">
-  <div class="calendar-footer-inner">
-    <div class="footer-links"><a href="/">Inicio</a><a href="/rss.xml" class="footer-rss-link">RSS</a><a href="/admin/">Admin</a></div>
-    <div class="footer-copy">{{if .BlogCfg.FooterText}}{{.BlogCfg.FooterText}}{{else}}© 2026 {{.SiteTitle}} · Impulsado por KutBlog{{end}}</div>
-  </div>
-</footer>
-<script>(function(){const b=document.getElementById('theme-toggle-btn'),s=document.getElementById('icon-sun'),m=document.getElementById('icon-moon');function g(){return document.documentElement.getAttribute('data-theme')||(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');}function u(t){if(!s||!m)return;s.style.display=t==='dark'?'block':'none';m.style.display=t==='dark'?'none':'block';}u(g());if(b)b.addEventListener('click',function(){const n=g()==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',n);localStorage.setItem('kut_theme',n);u(n);});})();</script>
+  </main>
+  <footer class="calendar-footer">
+    <div class="calendar-footer-inner">
+      <div class="footer-links"><a href="/">Inicio</a><a href="/rss.xml" class="footer-rss-link">RSS</a><a
+          href="/admin/">Admin</a></div>
+      <div class="footer-copy">{{if .BlogCfg.FooterText}}{{.BlogCfg.FooterText}}{{else}}© 2026 {{.SiteTitle}} ·
+        Impulsado por KutBlog{{end}}</div>
+    </div>
+  </footer>
+  <script>(function () { const b = document.getElementById('theme-toggle-btn'), s = document.getElementById('icon-sun'), m = document.getElementById('icon-moon'); function g() { return document.documentElement.getAttribute('data-theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } function u(t) { if (!s || !m) return; s.style.display = t === 'dark' ? 'block' : 'none'; m.style.display = t === 'dark' ? 'none' : 'block'; } u(g()); if (b) b.addEventListener('click', function () { const n = g() === 'dark' ? 'light' : 'dark'; document.documentElement.setAttribute('data-theme', n); localStorage.setItem('kut_theme', n); u(n); }); })();</script>
 </body>
+
 </html>

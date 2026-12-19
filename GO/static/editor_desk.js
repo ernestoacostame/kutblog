@@ -1560,23 +1560,52 @@ const htmlToolbar  = document.getElementById('html-toolbar');
 
   function clientSimpleMarkdown(md) {
     if (!md) return '<p></p>';
-    let html = md
-      .replace(/^###### (.*$)/gim, '<h6>$1</h6>')
-      .replace(/^##### (.*$)/gim, '<h5>$1</h5>')
-      .replace(/^#### (.*$)/gim, '<h4>$1</h4>')
-      .replace(/^### (.*$)/gim, '<h3>$1</h3>')
-      .replace(/^## (.*$)/gim, '<h2>$1</h2>')
-      .replace(/^# (.*$)/gim, '<h1>$1</h1>')
-      .replace(/^\> (.*$)/gim, '<blockquote>$1</blockquote>')
-      .replace(/\*\*\*(.*?)\*\*\*/gim, '<strong><em>$1</em></strong>')
-      .replace(/\*\*(.*?)\*\*/gim, '<strong>$1</strong>')
-      .replace(/\*(.*?)\*/gim, '<em>$1</em>')
-      .replace(/~~(.*?)~~/gim, '<del>$1</del>')
-      .replace(/`([^`]+)`/gim, '<code>$1</code>')
-      .replace(/!\[(.*?)\]\((.*?)\)/gim, '<img alt="$1" src="$2">')
-      .replace(/\[(.*?)\]\((.*?)\)/gim, '<a href="$2">$1</a>')
-      .replace(/\n\n/gim, '</p><p>');
-    return '<p>' + html + '</p>';
+    const lines = md.replace(/\r\n/g, '\n').split('\n');
+    const out = [];
+    let listType = '';
+    const flushList = () => {
+      if (listType) {
+        out.push('</' + listType + '>');
+        listType = '';
+      }
+    };
+    const inline = (s) => s
+      .replace(/\*\*\*(.*?)\*\*\*/g, '<strong><em>$1</em></strong>')
+      .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*(.*?)\*/g, '<em>$1</em>')
+      .replace(/~~(.*?)~~/g, '<del>$1</del>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/!\[(.*?)\]\((.*?)\)/g, '<img alt="$1" src="$2">')
+      .replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2">$1</a>');
+
+    for (const rawLine of lines) {
+      const line = rawLine;
+      const ulMatch = line.match(/^\s*[-*+]\s+(.*)$/);
+      const olMatch = line.match(/^\s*\d+\.\s+(.*)$/);
+      const hMatch = line.match(/^(#{1,6})\s+(.*)$/);
+      const bqMatch = line.match(/^>\s?(.*)$/);
+      if (ulMatch) {
+        if (listType !== 'ul') { flushList(); out.push('<ul>'); listType = 'ul'; }
+        out.push('<li>' + inline(ulMatch[1]) + '</li>');
+      } else if (olMatch) {
+        if (listType !== 'ol') { flushList(); out.push('<ol>'); listType = 'ol'; }
+        out.push('<li>' + inline(olMatch[1]) + '</li>');
+      } else if (hMatch) {
+        flushList();
+        const lvl = hMatch[1].length;
+        out.push(`<h${lvl}>${inline(hMatch[2])}</h${lvl}>`);
+      } else if (bqMatch) {
+        flushList();
+        out.push('<blockquote>' + inline(bqMatch[1]) + '</blockquote>');
+      } else if (line.trim() === '') {
+        flushList();
+      } else {
+        flushList();
+        out.push('<p>' + inline(line) + '</p>');
+      }
+    }
+    flushList();
+    return out.join('\n') || '<p></p>';
   }
 
   window.markdownToHtmlSync = clientSimpleMarkdown;
@@ -2791,12 +2820,9 @@ function openPreview() {
   }
   const adminBase = siteBase + '/admin';
   
-  // Get current content
+  // Get current content (send raw markdown as-is so server goldmark renders lists/tables/code)
   let content = getCurrentContent();
   const curMode = window.currentEditorMode || mode;
-  if (curMode === 'markdown') {
-    content = window.markdownToHtmlSync ? window.markdownToHtmlSync(content) : content;
-  }
   
   const title   = document.getElementById('post-title').value || '(Sin título)';
   const excerpt = document.querySelector('[name="excerpt"]')?.value || '';
