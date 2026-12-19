@@ -119,6 +119,8 @@ func (app *App) render(w http.ResponseWriter, name string, data map[string]any) 
 	data["ThemeDark"] = strings.Contains(strings.ToLower(themeName), "dark")
 	data["SidebarCats"] = cats
 	data["NavPages"] = navPages
+	data["HasAmpliarFotos"] = app.blogCfg.HasPlugin("ampliar-fotos")
+	data["HasEstadisticas"] = app.blogCfg.HasPlugin("estadisticas")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if name == "index.html" {
 		switch themeName {
@@ -306,6 +308,35 @@ func (app *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case "/.well-known/webfinger":
 		app.handleWebfinger(w, r)
+		return
+	case "/plugins/ampliar-fotos/visor.css":
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		if b, err := os.ReadFile(filepath.Join(app.svcCfg.DataDir, "plugins", "ampliar-fotos", "visor.css")); err == nil {
+			_, _ = w.Write(b)
+			return
+		}
+		if b, err := embeddedFS.ReadFile("static/visor.css"); err == nil {
+			_, _ = w.Write(b)
+			return
+		}
+		http.NotFound(w, r)
+		return
+	case "/plugins/ampliar-fotos/visor.js":
+		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+		if b, err := os.ReadFile(filepath.Join(app.svcCfg.DataDir, "plugins", "ampliar-fotos", "visor.js")); err == nil {
+			_, _ = w.Write(b)
+			return
+		}
+		if b, err := embeddedFS.ReadFile("static/visor.js"); err == nil {
+			_, _ = w.Write(b)
+			return
+		}
+		http.NotFound(w, r)
+		return
+	}
+
+	if strings.HasPrefix(p, "/users/") {
+		app.handleAPUsers(w, r)
 		return
 	}
 
@@ -846,6 +877,11 @@ func (app *App) handleAdminEditor(w http.ResponseWriter, r *http.Request, user s
 						_, _ = app.store.Save(ct, savedItem, newSlug)
 					}
 				}
+			}
+		}
+		if ct == "articles" && app.blogCfg.HasPlugin("fediverse") && it.Status == "published" {
+			if savedItem := app.store.Get(ct, newSlug); savedItem != nil {
+				go app.apDeliverArticle(savedItem)
 			}
 		}
 		if ct == "articles" && app.blogCfg.HasPlugin("newsletter") && it.Status == "published" {

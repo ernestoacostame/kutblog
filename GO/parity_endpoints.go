@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/md5"
 	"encoding/hex"
 	"encoding/json"
@@ -9,6 +10,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"os"
@@ -436,6 +438,74 @@ func (app *App) loadFediverseAccountConfig() (instanceURL, accessToken, visibili
 	return
 }
 
+func (app *App) faUploadFeaturedImage(inst, tok, featImg, altText string) string {
+	if featImg == "" {
+		return ""
+	}
+	var imgBytes []byte
+	filename := "featured.jpg"
+	if strings.HasPrefix(featImg, "http://") || strings.HasPrefix(featImg, "https://") {
+		resp, err := (&http.Client{Timeout: 10 * time.Second}).Get(featImg)
+		if err != nil || resp.StatusCode >= 400 {
+			return ""
+		}
+		defer resp.Body.Close()
+		imgBytes, _ = io.ReadAll(io.LimitReader(resp.Body, 10<<20))
+		if u, err := url.Parse(featImg); err == nil && filepath.Base(u.Path) != "" {
+			filename = filepath.Base(u.Path)
+		}
+	} else {
+		rel := strings.TrimPrefix(featImg, "/")
+		fp := filepath.Join(app.svcCfg.DataDir, filepath.Clean(rel))
+		if !strings.HasPrefix(fp, app.svcCfg.DataDir) {
+			return ""
+		}
+		b, err := os.ReadFile(fp)
+		if err != nil {
+			return ""
+		}
+		imgBytes = b
+		filename = filepath.Base(fp)
+	}
+	if len(imgBytes) == 0 {
+		return ""
+	}
+
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	fw, err := mw.CreateFormFile("file", filename)
+	if err != nil {
+		return ""
+	}
+	_, _ = fw.Write(imgBytes)
+	if altText != "" {
+		_ = mw.WriteField("description", altText)
+	}
+	_ = mw.Close()
+
+	req, err := http.NewRequest(http.MethodPost, inst+"/api/v2/media", &body)
+	if err != nil {
+		return ""
+	}
+	req.Header.Set("Authorization", "Bearer "+tok)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return ""
+	}
+	var res map[string]any
+	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&res) == nil {
+		if id, ok := res["id"].(string); ok {
+			return id
+		}
+	}
+	return ""
+}
+
 func (app *App) faPublishArticle(it *ContentItem, force bool) (string, error) {
 	if it == nil || it.Status != "published" {
 		return "", fmt.Errorf("el artículo no está publicado")
@@ -463,6 +533,11 @@ func (app *App) faPublishArticle(it *ContentItem, force bool) (string, error) {
 	payload := map[string]any{
 		"status":     statusText,
 		"visibility": vis,
+	}
+	if it.FeaturedImage != "" {
+		if mediaID := app.faUploadFeaturedImage(inst, tok, it.FeaturedImage, it.Title); mediaID != "" {
+			payload["media_ids"] = []string{mediaID}
+		}
 	}
 	b, _ := json.Marshal(payload)
 	req, err := http.NewRequest(http.MethodPost, inst+"/api/v1/statuses", strings.NewReader(string(b)))

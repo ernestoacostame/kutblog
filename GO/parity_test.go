@@ -20,7 +20,7 @@ func TestParityEndpointsAndEditorSidebar(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(tmpDir, "config.json"), []byte(`{
 		"site_title":"ParityTest",
 		"theme":"default",
-		"active_plugins":["newsletter","series","secciones","kutpod","fediverse","fediverse-account","search-replace","wp-import"]
+		"active_plugins":["newsletter","series","secciones","kutpod","fediverse","fediverse-account","search-replace","wp-import","ampliar-fotos","estadisticas"]
 	}`), 0o644)
 	_ = os.WriteFile(filepath.Join(tmpDir, "content", "series.json"), []byte(`[{"slug":"go-serie","name":"Go Serie"}]`), 0o644)
 	_ = os.WriteFile(filepath.Join(tmpDir, "content", "secciones.json"), []byte(`[{"slug":"noticias","name":"Noticias"}]`), 0o644)
@@ -59,6 +59,20 @@ func TestParityEndpointsAndEditorSidebar(t *testing.T) {
 	app.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/.well-known/webfinger?resource=acct:blog@localhost", nil))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "application/activity+json") {
 		t.Fatalf("webfinger unexpected: %d %s", rec.Code, rec.Body.String())
+	}
+
+	for _, apRoute := range []string{"/users/blog", "/users/blog/outbox", "/users/blog/followers", "/users/blog/notes/hola", "/plugins/ampliar-fotos/visor.css", "/plugins/ampliar-fotos/visor.js"} {
+		r2 := httptest.NewRecorder()
+		app.ServeHTTP(r2, httptest.NewRequest(http.MethodGet, apRoute, nil))
+		if r2.Code != 200 {
+			t.Fatalf("route %s returned %d: %s", apRoute, r2.Code, r2.Body.String())
+		}
+	}
+
+	recArt := httptest.NewRecorder()
+	app.ServeHTTP(recArt, httptest.NewRequest(http.MethodGet, "/article/hola", nil))
+	if recArt.Code != 200 || !strings.Contains(recArt.Body.String(), "/plugins/ampliar-fotos/visor.js") || !strings.Contains(recArt.Body.String(), "/api/track") {
+		t.Fatalf("article missing ampliar-fotos or estadisticas injection")
 	}
 
 	for _, pubRoute := range []string{"/series", "/series/go-serie", "/section/noticias", "/section/noticias/rss.xml", "/podcasts"} {

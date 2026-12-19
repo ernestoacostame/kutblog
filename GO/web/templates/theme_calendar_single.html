@@ -184,6 +184,13 @@
     </div>
   </footer>
   <script>(function () { const b = document.getElementById('theme-toggle-btn'), s = document.getElementById('icon-sun'), m = document.getElementById('icon-moon'); function g() { return document.documentElement.getAttribute('data-theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } function u(t) { if (!s || !m) return; s.style.display = t === 'dark' ? 'block' : 'none'; m.style.display = t === 'dark' ? 'none' : 'block'; } u(g()); if (b) b.addEventListener('click', function () { const n = g() === 'dark' ? 'light' : 'dark'; document.documentElement.setAttribute('data-theme', n); localStorage.setItem('kut_theme', n); u(n); }); })();</script>
+  {{if .HasAmpliarFotos}}
+  <link rel="stylesheet" href="/plugins/ampliar-fotos/visor.css">
+  <script src="/plugins/ampliar-fotos/visor.js" defer></script>
+  {{end}}
+  {{if .HasEstadisticas}}
+  <script>fetch('/api/track',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:location.pathname,ref:document.referrer})}).catch(function(){});</script>
+  {{end}}
 </body>
 
 </html>
