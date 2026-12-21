@@ -1055,13 +1055,23 @@ func (app *App) withKutpodPlayer(post *ContentItem) *ContentItem {
 	}
 
 	pos := "top"
+	theme := "auto"
 	if b, err := os.ReadFile(filepath.Join(app.svcCfg.DataDir, "content", "kutpod_config.json")); err == nil {
 		var cfg struct {
 			PlayerPosition string `json:"player_position"`
+			PlayerTheme    string `json:"player_theme"`
 		}
-		if json.Unmarshal(b, &cfg) == nil && cfg.PlayerPosition != "" {
-			pos = cfg.PlayerPosition
+		if json.Unmarshal(b, &cfg) == nil {
+			if cfg.PlayerPosition != "" {
+				pos = cfg.PlayerPosition
+			}
+			if cfg.PlayerTheme != "" {
+				theme = cfg.PlayerTheme
+			}
 		}
+	}
+	if theme != "" && theme != "auto" {
+		embedURL += "?theme=" + url.QueryEscape(theme)
 	}
 
 	playerHTML := `<div class="kutpod-player-container" style="margin:1.25rem 0"><iframe id="kutpod-player-frame" src="` + html.EscapeString(embedURL) + `" class="kutpod-player-frame" style="width:100%;height:175px;min-height:175px;border:none;border-radius:14px" allow="encrypted-media; fullscreen" loading="lazy"></iframe></div>`
