@@ -1031,6 +1031,7 @@ func (app *App) withKutpodPlayer(post *ContentItem) *ContentItem {
 	if post == nil || !app.blogCfg.HasPlugin("kutpod") {
 		return post
 	}
+	cfg := app.loadKutpodConfig()
 	rawURL := strings.TrimSpace(post.KutpodURL)
 	if rawURL == "" {
 		if m := reKutpodURL.FindString(post.Content); m != "" {
@@ -1038,7 +1039,19 @@ func (app *App) withKutpodPlayer(post *ContentItem) *ContentItem {
 		}
 	}
 	if rawURL == "" {
-		return post
+		// Artículo estándar sin kutpod_url: recomendar episodios relacionados por tags/categorías/título
+		relatedHTML := app.renderKutpodRelatedBox(post, cfg)
+		if relatedHTML == "" {
+			return post
+		}
+		cp := *post
+		body := cp.RenderedHTML
+		if body == "" {
+			body = cp.Content
+		}
+		cp.RenderedHTML = body + relatedHTML
+		cp.Content = body + relatedHTML
+		return &cp
 	}
 	u, err := url.Parse(rawURL)
 	if err != nil || u.Scheme == "" || u.Host == "" {
@@ -1054,22 +1067,8 @@ func (app *App) withKutpodPlayer(post *ContentItem) *ContentItem {
 		return post
 	}
 
-	pos := "top"
-	theme := "auto"
-	if b, err := os.ReadFile(filepath.Join(app.svcCfg.DataDir, "content", "kutpod_config.json")); err == nil {
-		var cfg struct {
-			PlayerPosition string `json:"player_position"`
-			PlayerTheme    string `json:"player_theme"`
-		}
-		if json.Unmarshal(b, &cfg) == nil {
-			if cfg.PlayerPosition != "" {
-				pos = cfg.PlayerPosition
-			}
-			if cfg.PlayerTheme != "" {
-				theme = cfg.PlayerTheme
-			}
-		}
-	}
+	pos := cfg.PlayerPosition
+	theme := cfg.PlayerTheme
 	if theme != "" && theme != "auto" {
 		embedURL += "?theme=" + url.QueryEscape(theme)
 	}
