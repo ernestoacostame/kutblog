@@ -580,7 +580,21 @@ func (app *App) apDeliverArticle(it *ContentItem) {
 
 func (app *App) withPostExtras(r *http.Request, post *ContentItem, postType string) *ContentItem {
 	rendered := app.withKutpodPlayer(post)
-	if rendered == nil || postType != "articles" || rendered.MastodonURL != "" || !app.blogCfg.HasPlugin("fediverse") {
+	if rendered == nil {
+		return nil
+	}
+	if postType == "articles" && app.blogCfg != nil && app.blogCfg.TOCEnabled {
+		cp := *rendered
+		body := cp.RenderedHTML
+		if body == "" {
+			body = cp.Content
+		}
+		withTOC := injectTOC(body, app.blogCfg)
+		cp.RenderedHTML = withTOC
+		cp.Content = withTOC
+		rendered = &cp
+	}
+	if postType != "articles" || rendered.MastodonURL != "" || !app.blogCfg.HasPlugin("fediverse") {
 		return rendered
 	}
 	base := strings.TrimRight(app.blogCfg.BaseURL, "/")

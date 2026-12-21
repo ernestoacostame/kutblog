@@ -75,6 +75,9 @@ func loadBlogConfig(dataDir string) *BlogConfig {
 		ThemeColor:     "#6366f1",
 		AdminScheme:    "dark",
 		RememberMeDays: 30,
+		TOCEnabled:     true,
+		TOCOpen:        true,
+		TOCMinHeadings: 2,
 		raw:            map[string]any{},
 	}
 	p := filepath.Join(dataDir, "config.json")
