@@ -700,10 +700,49 @@ func (app *App) deleteAPComment(commentID string) {
 }
 
 var (
-	reAPScriptStyle = regexp.MustCompile(`(?is)<(script|style|iframe|object|embed)[^>]*>.*?</(script|style|iframe|object|embed)>`)
-	reAPEventAttr   = regexp.MustCompile(`(?is)\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)`)
-	reAPJSProto     = regexp.MustCompile(`(?is)javascript\s*:`)
+	reAPScriptStyle   = regexp.MustCompile(`(?is)<(script|style|iframe|object|embed)[^>]*>.*?</(script|style|iframe|object|embed)>`)
+	reAPEventAttr     = regexp.MustCompile(`(?is)\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)`)
+	reAPJSProto       = regexp.MustCompile(`(?is)javascript\s*:`)
+	reAPLeadingPTag   = regexp.MustCompile(`(?is)^\s*<p[^>]*>\s*`)
+	reAPLeadingHCard  = regexp.MustCompile(`(?is)^<span[^>]*class="[^"]*h-card[^"]*"[^>]*>.*?</span>\s*`)
+	reAPLeadingAnchor = regexp.MustCompile(`(?is)^<a[^>]*>.*?</a>\s*`)
+	reAPHTMLTags      = regexp.MustCompile(`(?is)<[^>]+>`)
+	reAPEmptyLeadP    = regexp.MustCompile(`(?is)^\s*<p[^>]*>\s*</p>\s*`)
 )
+
+func apStripLeadingBlogMention(raw, handle string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" || handle == "" {
+		return s
+	}
+	leadP := ""
+	if loc := reAPLeadingPTag.FindStringIndex(s); loc != nil {
+		leadP = s[loc[0]:loc[1]]
+		s = s[loc[1]:]
+	}
+	target := "@" + strings.ToLower(handle)
+	for {
+		matched := false
+		for _, re := range []*regexp.Regexp{reAPLeadingHCard, reAPLeadingAnchor} {
+			if m := re.FindString(s); m != "" {
+				txt := strings.ToLower(strings.TrimSpace(reAPHTMLTags.ReplaceAllString(m, "")))
+				if txt == target || strings.HasPrefix(txt, target+"@") {
+					s = strings.TrimSpace(strings.TrimPrefix(s[len(m):], "&nbsp;"))
+					matched = true
+					break
+				}
+			}
+		}
+		if !matched {
+			break
+		}
+	}
+	rePlain := regexp.MustCompile(`(?i)^@` + regexp.QuoteMeta(handle) + `(?:@[a-z0-9.-]+)?(?:\s|&nbsp;)*`)
+	s = rePlain.ReplaceAllString(s, "")
+	out := leadP + strings.TrimSpace(s)
+	out = reAPEmptyLeadP.ReplaceAllString(out, "")
+	return strings.TrimSpace(out)
+}
 
 func apSanitizeCommentHTML(raw string) string {
 	s := reAPScriptStyle.ReplaceAllString(raw, "")
@@ -787,7 +826,7 @@ func (app *App) apGetCommentsAndStats(base, handle, slug string) ([]map[string]a
 				comments = append(comments, map[string]any{
 					"id":          id,
 					"url":         id,
-					"content":     content,
+					"content":     apStripLeadingBlogMention(content, handle),
 					"created_at":  pub,
 					"author_name": aName,
 					"author_acct": strings.TrimPrefix(aUser, "@"),
