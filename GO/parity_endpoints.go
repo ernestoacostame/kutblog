@@ -433,7 +433,7 @@ func (app *App) handleAdminPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	app.render(w, "single.html", map[string]any{
-		"Post":      post,
+		"Post":      app.withPostExtras(r, post, ct),
 		"Type":      ct,
 		"IsPreview": true,
 		"IsDraft":   post.Status != "published",
