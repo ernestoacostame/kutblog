@@ -204,6 +204,7 @@
   const posts = Array.from(document.querySelectorAll('.calendar-card'));
   const nodes = Array.from(document.querySelectorAll('.timeline-node'));
   const wm = document.getElementById('cal-widget-month'), wy = document.getElementById('cal-widget-year'), wd = document.getElementById('cal-widget-day'), ww = document.getElementById('cal-widget-weekday'), wt = document.getElementById('cal-widget-title');
+  let isUserClicking = false;
   function sync(el) {
     if (!el || !wm) return;
     wm.textContent = el.dataset.month; wy.textContent = el.dataset.year; wd.textContent = el.dataset.day; ww.textContent = el.dataset.weekday; wt.textContent = el.dataset.title;
@@ -211,9 +212,25 @@
     nodes.forEach(n => n.classList.toggle('is-active', n.dataset.target === el.id));
   }
   if (posts.length) sync(posts[0]);
-  nodes.forEach(n => n.addEventListener('click', function(){ const t = document.getElementById(n.dataset.target); if (t) { sync(t); t.scrollIntoView({behavior:'smooth', block:'center'}); } }));
+  nodes.forEach(n => n.addEventListener('click', function(){
+    const t = document.getElementById(n.dataset.target);
+    if (t) {
+      isUserClicking = true;
+      sync(t);
+      t.scrollIntoView({behavior:'smooth', block:'center'});
+      setTimeout(() => { isUserClicking = false; }, 700);
+    }
+  }));
   if ('IntersectionObserver' in window) {
-    const io = new IntersectionObserver(es => { es.forEach(e => { if (e.isIntersecting) sync(e.target); }); }, {threshold: 0.45});
+    const io = new IntersectionObserver(es => {
+      if (isUserClicking) return;
+      if (window.scrollY < 80 && posts[0]) { sync(posts[0]); return; }
+      const visible = es.filter(e => e.isIntersecting);
+      if (visible.length) {
+        visible.sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+        sync(visible[0].target);
+      }
+    }, {root: null, rootMargin: '-10% 0px -60% 0px', threshold: [0, 0.2, 0.5, 0.8]});
     posts.forEach(p => io.observe(p));
   }
 })();
