@@ -25,6 +25,8 @@ var reMastodonStatusURL = regexp.MustCompile(`^(https://[^/]+)/@[^/]+/(\d+)$`)
 
 // ── Public API: /api/mastodon(.php) ───────────────────────────────────────────
 
+var reLocalAPNotePath = regexp.MustCompile(`^/users/[^/]+/notes/([^/]+)$`)
+
 func (app *App) handleMastodonAPI(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -34,6 +36,27 @@ func (app *App) handleMastodonAPI(w http.ResponseWriter, r *http.Request) {
 	if postURL == "" || err != nil || u.Scheme == "" || u.Host == "" {
 		_ = json.NewEncoder(w).Encode(map[string]any{"error": "Invalid URL"})
 		return
+	}
+
+	// Intercept local ActivityPub Note URLs when native fediverse plugin is active
+	if mLocal := reLocalAPNotePath.FindStringSubmatch(u.Path); len(mLocal) == 2 && app.blogCfg.HasPlugin("fediverse") {
+		base := strings.TrimRight(app.blogCfg.BaseURL, "/")
+		baseParsed, _ := url.Parse(base)
+		if (baseParsed != nil && strings.EqualFold(u.Host, baseParsed.Host)) || strings.EqualFold(u.Host, r.Host) {
+			slug := mLocal[1]
+			if base == "" {
+				base = u.Scheme + "://" + u.Host
+			}
+			comments, favs, reblogs := app.apGetCommentsAndStats(base, app.apBlogHandle(), slug)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"url":           postURL,
+				"favourites":    favs,
+				"reblogs":       reblogs,
+				"replies_count": len(comments),
+				"comments":      comments,
+			})
+			return
+		}
 	}
 
 	m := reMastodonStatusURL.FindStringSubmatch(postURL)

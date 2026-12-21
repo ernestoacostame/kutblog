@@ -105,6 +105,11 @@
               <a href="{{.Post.MastodonURL}}" target="_blank" rel="noopener noreferrer"
                 class="btn-reply-fediverse">Responder en Mastodon ↗</a>
             </div>
+            <div id="mc-stats" style="display:none;gap:1rem;font-size:0.85rem;color:var(--muted);margin-bottom:0.85rem;">
+              <span id="mc-favs">⭐ 0</span>
+              <span id="mc-boosts">🔁 0</span>
+              <span id="mc-replies">💬 0</span>
+            </div>
             <div id="mastodon-comments-list" class="comments-stream">
               <p class="comments-loading">Cargando conversación federada…</p>
             </div>
@@ -112,36 +117,46 @@
           <script>
             (function () {
               const url = ({{.Post.MastodonURL}});
-            if (!url) return;
-            const match = url.match(/https?:\/\/([^/]+)\/@([^/]+)\/(\d+)/);
-            if (!match) return;
-            const [, instance, , statusId] = match;
-            const container = document.getElementById('mastodon-comments-list');
-            fetch('https://' + instance + '/api/v1/statuses/' + statusId + '/context')
-              .then(r => r.json())
-              .then(data => {
-                const descendants = data.descendants || [];
-                if (descendants.length === 0) {
-                  container.innerHTML = '<p class="comments-empty">No hay respuestas aún. ¡Sé el primero en responder desde Mastodon!</p>';
-                  return;
-                }
-                const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-                const safeImgUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u.trim())) ? escHtml(u.trim()) : '';
-                let html = '';
-                descendants.forEach(d => {
-                  const date = new Date(d.created_at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
-                  const avatar = safeImgUrl(d.account?.avatar_static || d.account?.avatar);
-                  const displayName = escHtml(d.account?.display_name || d.account?.username || '');
-                  const acct = escHtml(d.account?.acct || '');
-                  html += '<div class="fediverse-comment-item">'
-                    + '<img src="' + avatar + '" alt="' + displayName + '" class="fedi-avatar" loading="lazy">'
-                    + '<div class="fedi-content">'
-                    + '<div class="fedi-meta"><strong class="fedi-name">' + displayName + '</strong><span class="fedi-handle">@' + acct + '</span><span class="meta-dot">·</span><time class="fedi-date">' + date + '</time></div>'
-                    + '<div class="fedi-body">' + (d.content || '') + '</div>'
-                    + '</div></div>';
-                });
-                container.innerHTML = html;
-              })
+              if (!url) return;
+              const container = document.getElementById('mastodon-comments-list');
+              const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+              const safeImgUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u.trim())) ? escHtml(u.trim()) : '';
+              fetch('/api/mastodon?url=' + encodeURIComponent(url))
+                .then(r => r.json())
+                .then(data => {
+                  if (data.error) {
+                    container.innerHTML = '<p class="comments-empty">No se pudieron cargar los comentarios.</p>';
+                    return;
+                  }
+                  const stats = document.getElementById('mc-stats');
+                  if (stats) {
+                    document.getElementById('mc-favs').textContent = '⭐ ' + (data.favourites || 0);
+                    document.getElementById('mc-boosts').textContent = '🔁 ' + (data.reblogs || 0);
+                    document.getElementById('mc-replies').textContent = '💬 ' + (data.replies_count || 0);
+                    stats.style.display = 'flex';
+                  }
+                  const descendants = data.comments || [];
+                  if (descendants.length === 0) {
+                    container.innerHTML = '<p class="comments-empty">No hay respuestas aún. ¡Sé el primero en responder desde Mastodon!</p>';
+                    return;
+                  }
+                  let html = '';
+                  descendants.forEach(d => {
+                    const date = new Date(d.created_at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+                    const avatar = safeImgUrl(d.avatar);
+                    const displayName = escHtml(d.author_name || '');
+                    const acct = escHtml(d.author_acct || '');
+                    const indent = Math.min(d.depth || 0, 4) * 20;
+                    const style = indent ? ' style="margin-left:' + indent + 'px"' : '';
+                    html += '<div class="fediverse-comment-item"' + style + '>'
+                      + (avatar ? '<img src="' + avatar + '" alt="' + displayName + '" class="fedi-avatar" loading="lazy">' : '')
+                      + '<div class="fedi-content">'
+                      + '<div class="fedi-meta"><strong class="fedi-name">' + displayName + '</strong><span class="fedi-handle">@' + acct + '</span><span class="meta-dot">·</span><time class="fedi-date">' + date + '</time></div>'
+                      + '<div class="fedi-body">' + (d.content || '') + '</div>'
+                      + '</div></div>';
+                  });
+                  container.innerHTML = html;
+                })
               .catch(() => {
                 container.innerHTML = '<p class="comments-empty">No se pudieron cargar los comentarios en este momento.</p>';
               });

@@ -382,7 +382,7 @@ func (app *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			app.render(w, "404.html", nil)
 			return
 		}
-		app.render(w, "single.html", map[string]any{"Post": app.withKutpodPlayer(post), "Type": "articles", "CanEdit": app.auth.CurrentUser(r) != ""})
+		app.render(w, "single.html", map[string]any{"Post": app.withPostExtras(r, post, "articles"), "Type": "articles", "CanEdit": app.auth.CurrentUser(r) != ""})
 		return
 	}
 	if len(segs) >= 2 && segs[0] == "page" {
@@ -392,7 +392,7 @@ func (app *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			app.render(w, "404.html", nil)
 			return
 		}
-		app.render(w, "single.html", map[string]any{"Post": app.withKutpodPlayer(post), "Type": "pages", "CanEdit": app.auth.CurrentUser(r) != ""})
+		app.render(w, "single.html", map[string]any{"Post": app.withPostExtras(r, post, "pages"), "Type": "pages", "CanEdit": app.auth.CurrentUser(r) != ""})
 		return
 	}
 	if len(segs) >= 2 && (segs[0] == "category" || segs[0] == "tag") {
@@ -438,7 +438,7 @@ func (app *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		postType = "articles"
 	}
 	if post != nil && post.Status == "published" {
-		rendered := app.withKutpodPlayer(post)
+		rendered := app.withPostExtras(r, post, postType)
 		app.render(w, "single.html", map[string]any{"Post": rendered, "Type": postType, "CanEdit": app.auth.CurrentUser(r) != ""})
 		return
 	}

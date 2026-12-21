@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -52,6 +53,29 @@ func (app *App) openFediverseDB() (*sql.DB, error) {
 		avatar      TEXT,
 		followed_at TEXT NOT NULL DEFAULT (datetime('now'))
 	)`)
+	_, _ = db.Exec(`CREATE TABLE IF NOT EXISTS ap_comments (
+		id              TEXT PRIMARY KEY,
+		post_slug       TEXT NOT NULL,
+		actor_url       TEXT NOT NULL,
+		author_name     TEXT NOT NULL,
+		author_username TEXT NOT NULL,
+		author_avatar   TEXT,
+		content         TEXT NOT NULL,
+		published_at    TEXT NOT NULL,
+		in_reply_to     TEXT,
+		depth           INTEGER DEFAULT 0
+	)`)
+	_, _ = db.Exec(`CREATE TABLE IF NOT EXISTS ap_interactions (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		note_id    TEXT NOT NULL,
+		actor_url  TEXT NOT NULL,
+		type       TEXT NOT NULL,
+		created_at TEXT NOT NULL DEFAULT (datetime('now')),
+		UNIQUE(note_id, actor_url, type)
+	)`)
+	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_ap_comments_slug ON ap_comments(post_slug, published_at)`)
+	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_ap_comments_reply ON ap_comments(in_reply_to)`)
+	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_ap_interactions_note ON ap_interactions(note_id, type)`)
 	return db, nil
 }
 
@@ -261,17 +285,56 @@ func (app *App) handleAPUsers(w http.ResponseWriter, r *http.Request) {
 		switch typ {
 		case "Follow":
 			if actor != "" {
+				name, fullHandle, inboxURL, avatar := app.apFetchActorInfo(actor)
+				if inboxURL == "" {
+					inboxURL = actor + "/inbox"
+				}
 				apMu.Lock()
-				app.addAPFollower(actor, actor+"/inbox")
+				app.addAPFollowerFull(actor, fullHandle, inboxURL, name, avatar)
 				apMu.Unlock()
 				// Send signed Accept asynchronously
 				go app.sendAPAccept(actorURL, actor, act)
 			}
 		case "Undo":
-			if obj, ok := act["object"].(map[string]any); ok && obj["type"] == "Follow" && actor != "" {
+			if obj, ok := act["object"].(map[string]any); ok && actor != "" {
+				objType, _ := obj["type"].(string)
+				switch objType {
+				case "Follow":
+					apMu.Lock()
+					app.removeAPFollower(actor)
+					apMu.Unlock()
+				case "Like", "Announce":
+					targetID := apExtractObjectID(obj["object"])
+					if targetID != "" {
+						apMu.Lock()
+						app.removeAPInteraction(targetID, actor, strings.ToLower(objType))
+						apMu.Unlock()
+					}
+				}
+			}
+		case "Like", "Announce":
+			targetID := apExtractObjectID(act["object"])
+			if targetID != "" && actor != "" {
 				apMu.Lock()
-				app.removeAPFollower(actor)
+				app.addAPInteraction(targetID, actor, strings.ToLower(typ))
 				apMu.Unlock()
+			}
+		case "Create":
+			if obj, ok := act["object"].(map[string]any); ok && obj["type"] == "Note" && actor != "" {
+				app.handleAPIncomingNote(actorURL, actor, obj)
+			}
+		case "Delete":
+			targetID := apExtractObjectID(act["object"])
+			if targetID != "" {
+				if targetID == actor {
+					apMu.Lock()
+					app.removeAPFollower(actor)
+					apMu.Unlock()
+				} else {
+					apMu.Lock()
+					app.deleteAPComment(targetID)
+					apMu.Unlock()
+				}
 			}
 		}
 		w.WriteHeader(http.StatusAccepted)
@@ -513,4 +576,236 @@ func (app *App) apDeliverArticle(it *ContentItem) {
 			_ = app.signAndSendAPBlog(actorURL, inbox, act)
 		}
 	}
+}
+
+func (app *App) withPostExtras(r *http.Request, post *ContentItem, postType string) *ContentItem {
+	rendered := app.withKutpodPlayer(post)
+	if rendered == nil || postType != "articles" || rendered.MastodonURL != "" || !app.blogCfg.HasPlugin("fediverse") {
+		return rendered
+	}
+	base := strings.TrimRight(app.blogCfg.BaseURL, "/")
+	if base == "" && r != nil && r.Host != "" {
+		scheme := "https"
+		if r.TLS == nil && r.Header.Get("X-Forwarded-Proto") == "" {
+			scheme = "http"
+		} else if p := r.Header.Get("X-Forwarded-Proto"); p != "" {
+			scheme = p
+		}
+		base = scheme + "://" + r.Host
+	}
+	cp := *rendered
+	cp.MastodonURL = base + "/users/" + app.apBlogHandle() + "/notes/" + cp.Slug
+	return &cp
+}
+
+func apExtractObjectID(v any) string {
+	switch x := v.(type) {
+	case string:
+		return strings.TrimSpace(x)
+	case map[string]any:
+		if id, ok := x["id"].(string); ok {
+			return strings.TrimSpace(id)
+		}
+	}
+	return ""
+}
+
+func (app *App) apFetchActorInfo(actorURL string) (name, fullHandle, inbox, avatar string) {
+	u, err := url.Parse(actorURL)
+	host := ""
+	if err == nil {
+		host = u.Host
+	}
+	name = "usuario"
+	fullHandle = "@" + name
+	if host != "" {
+		fullHandle += "@" + host
+	}
+	req, err := http.NewRequest(http.MethodGet, actorURL, nil)
+	if err != nil {
+		return
+	}
+	req.Header.Set("Accept", "application/activity+json, application/ld+json, application/json")
+	req.Header.Set("User-Agent", "KutBlog/1.0")
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	if err != nil {
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return
+	}
+	var info map[string]any
+	if json.NewDecoder(io.LimitReader(resp.Body, 512<<10)).Decode(&info) != nil {
+		return
+	}
+	if pref, ok := info["preferredUsername"].(string); ok && pref != "" {
+		name = pref
+		fullHandle = "@" + pref
+		if host != "" {
+			fullHandle += "@" + host
+		}
+	}
+	if n, ok := info["name"].(string); ok && strings.TrimSpace(n) != "" {
+		name = strings.TrimSpace(n)
+	}
+	if ib, ok := info["inbox"].(string); ok {
+		inbox = strings.TrimSpace(ib)
+	}
+	if icon, ok := info["icon"].(map[string]any); ok {
+		if av, ok := icon["url"].(string); ok {
+			avatar = strings.TrimSpace(av)
+		}
+	}
+	return
+}
+
+func (app *App) addAPFollowerFull(actor, handle, inbox, name, avatar string) {
+	db, err := app.openFediverseDB()
+	if err != nil {
+		return
+	}
+	defer db.Close()
+	_, _ = db.Exec(`INSERT OR REPLACE INTO ap_followers (actor_url, handle, inbox, name, avatar) VALUES (?, ?, ?, ?, ?)`,
+		actor, handle, inbox, name, avatar)
+}
+
+func (app *App) addAPInteraction(noteID, actorURL, kind string) {
+	db, err := app.openFediverseDB()
+	if err != nil {
+		return
+	}
+	defer db.Close()
+	_, _ = db.Exec(`INSERT OR IGNORE INTO ap_interactions (note_id, actor_url, type) VALUES (?, ?, ?)`,
+		noteID, actorURL, kind)
+}
+
+func (app *App) removeAPInteraction(noteID, actorURL, kind string) {
+	db, err := app.openFediverseDB()
+	if err != nil {
+		return
+	}
+	defer db.Close()
+	_, _ = db.Exec(`DELETE FROM ap_interactions WHERE note_id = ? AND actor_url = ? AND type = ?`,
+		noteID, actorURL, kind)
+}
+
+func (app *App) deleteAPComment(commentID string) {
+	db, err := app.openFediverseDB()
+	if err != nil {
+		return
+	}
+	defer db.Close()
+	_, _ = db.Exec(`DELETE FROM ap_comments WHERE id = ?`, commentID)
+}
+
+var (
+	reAPScriptStyle = regexp.MustCompile(`(?is)<(script|style|iframe|object|embed)[^>]*>.*?</(script|style|iframe|object|embed)>`)
+	reAPEventAttr   = regexp.MustCompile(`(?is)\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)`)
+	reAPJSProto     = regexp.MustCompile(`(?is)javascript\s*:`)
+)
+
+func apSanitizeCommentHTML(raw string) string {
+	s := reAPScriptStyle.ReplaceAllString(raw, "")
+	s = reAPEventAttr.ReplaceAllString(s, "")
+	s = reAPJSProto.ReplaceAllString(s, "")
+	return strings.TrimSpace(s)
+}
+
+func (app *App) handleAPIncomingNote(actorURL, senderActor string, note map[string]any) {
+	inReplyTo, _ := note["inReplyTo"].(string)
+	if inReplyTo == "" {
+		return
+	}
+	notePrefix := actorURL + "/notes/"
+	postSlug := ""
+	inReplyToComment := ""
+	depth := 0
+
+	if strings.HasPrefix(inReplyTo, notePrefix) {
+		cand := strings.TrimPrefix(inReplyTo, notePrefix)
+		if app.store.Get("articles", cand) != nil {
+			postSlug = cand
+		} else if idx := strings.LastIndex(cand, "-"); idx > 0 && app.store.Get("articles", cand[:idx]) != nil {
+			postSlug = cand[:idx]
+		} else {
+			postSlug = cand
+		}
+	} else {
+		db, err := app.openFediverseDB()
+		if err == nil {
+			var pSlug string
+			var pDepth int
+			if err := db.QueryRow(`SELECT post_slug, depth FROM ap_comments WHERE id = ?`, inReplyTo).Scan(&pSlug, &pDepth); err == nil {
+				postSlug = pSlug
+				inReplyToComment = inReplyTo
+				depth = pDepth + 1
+			}
+			db.Close()
+		}
+	}
+	if postSlug == "" {
+		return
+	}
+
+	noteID, _ := note["id"].(string)
+	if noteID == "" {
+		return
+	}
+	contentRaw, _ := note["content"].(string)
+	published, _ := note["published"].(string)
+	if published == "" {
+		published = time.Now().UTC().Format(time.RFC3339)
+	}
+	authorName, authorHandle, _, authorAvatar := app.apFetchActorInfo(senderActor)
+	cleanContent := apSanitizeCommentHTML(contentRaw)
+
+	db, err := app.openFediverseDB()
+	if err != nil {
+		return
+	}
+	defer db.Close()
+	_, _ = db.Exec(`INSERT OR REPLACE INTO ap_comments (id, post_slug, actor_url, author_name, author_username, author_avatar, content, published_at, in_reply_to, depth) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		noteID, postSlug, senderActor, authorName, authorHandle, authorAvatar, cleanContent, published, inReplyToComment, depth)
+}
+
+func (app *App) apGetCommentsAndStats(base, handle, slug string) ([]map[string]any, int, int) {
+	db, err := app.openFediverseDB()
+	if err != nil {
+		return nil, 0, 0
+	}
+	defer db.Close()
+
+	var comments []map[string]any
+	rows, err := db.Query(`SELECT id, actor_url, author_name, author_username, COALESCE(author_avatar,''), content, published_at, COALESCE(in_reply_to,''), depth FROM ap_comments WHERE post_slug = ? ORDER BY published_at ASC`, slug)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var id, actorURL, aName, aUser, aAvatar, content, pub, replyTo string
+			var depth int
+			if rows.Scan(&id, &actorURL, &aName, &aUser, &aAvatar, &content, &pub, &replyTo, &depth) == nil {
+				comments = append(comments, map[string]any{
+					"id":          id,
+					"url":         id,
+					"content":     content,
+					"created_at":  pub,
+					"author_name": aName,
+					"author_acct": strings.TrimPrefix(aUser, "@"),
+					"author_url":  actorURL,
+					"avatar":      aAvatar,
+					"depth":       depth,
+					"in_reply_to": replyTo,
+				})
+			}
+		}
+	}
+	if comments == nil {
+		comments = []map[string]any{}
+	}
+
+	noteID := strings.TrimRight(base, "/") + "/users/" + handle + "/notes/" + slug
+	var favs, reblogs int
+	_ = db.QueryRow(`SELECT COUNT(*) FROM ap_interactions WHERE (note_id = ? OR note_id LIKE ?) AND type = 'like'`, noteID, noteID+"-%").Scan(&favs)
+	_ = db.QueryRow(`SELECT COUNT(*) FROM ap_interactions WHERE (note_id = ? OR note_id LIKE ?) AND type = 'announce'`, noteID, noteID+"-%").Scan(&reblogs)
+	return comments, favs, reblogs
 }

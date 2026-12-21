@@ -52,20 +52,39 @@
         <div class="comments-title"><span>Respuestas desde el Fediverso</span></div>
         <a href="{{.Post.MastodonURL}}" target="_blank" rel="noopener noreferrer" class="btn-reply-fediverse">Responder en Mastodon ↗</a>
       </div>
+      <div id="mc-stats" style="display:none;gap:1rem;font-size:0.85rem;color:var(--muted);margin-bottom:0.85rem;">
+        <span id="mc-favs">⭐ 0</span>
+        <span id="mc-boosts">🔁 0</span>
+        <span id="mc-replies">💬 0</span>
+      </div>
       <div id="mastodon-comments-list" class="comments-stream"><p class="comments-loading">Cargando conversación federada…</p></div>
     </section>
     <script>
     (function(){
       const url = ({{.Post.MastodonURL}});
       if(!url) return;
-      const m = url.match(/https?:\/\/([^/]+)\/@([^/]+)\/(\d+)/);
-      if(!m) return;
       const c = document.getElementById('mastodon-comments-list');
-      fetch('https://'+m[1]+'/api/v1/statuses/'+m[3]+'/context').then(r=>r.json()).then(d=>{
-        const ds = d.descendants||[];
+      const esc = s => String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+      const safeImg = u => (typeof u === 'string' && /^https?:\/\//i.test(u.trim())) ? esc(u.trim()) : '';
+      fetch('/api/mastodon?url=' + encodeURIComponent(url)).then(r=>r.json()).then(d=>{
+        if(d.error){ c.innerHTML='<p class="comments-empty">No se pudieron cargar los comentarios.</p>'; return; }
+        const stats = document.getElementById('mc-stats');
+        if(stats){
+          document.getElementById('mc-favs').textContent = '⭐ ' + (d.favourites||0);
+          document.getElementById('mc-boosts').textContent = '🔁 ' + (d.reblogs||0);
+          document.getElementById('mc-replies').textContent = '💬 ' + (d.replies_count||0);
+          stats.style.display = 'flex';
+        }
+        const ds = d.comments||[];
         if(!ds.length){ c.innerHTML='<p class="comments-empty">No hay respuestas aún.</p>'; return; }
-        const esc = s => String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-        c.innerHTML = ds.map(x=>'<div class="fediverse-comment-item"><img src="'+esc(x.account?.avatar_static||x.account?.avatar||'')+'" class="fedi-avatar" loading="lazy"><div class="fedi-content"><div class="fedi-meta"><strong>'+esc(x.account?.display_name||x.account?.username||'')+'</strong><span class="fedi-handle">@'+esc(x.account?.acct||'')+'</span></div><div class="fedi-body">'+(x.content||'')+'</div></div></div>').join('');
+        c.innerHTML = ds.map(x=>{
+          const indent = Math.min(x.depth||0, 4) * 20;
+          const style = indent ? ' style="margin-left:'+indent+'px"' : '';
+          const av = safeImg(x.avatar||'');
+          return '<div class="fediverse-comment-item"'+style+'>'
+            + (av ? '<img src="'+av+'" class="fedi-avatar" loading="lazy">' : '')
+            + '<div class="fedi-content"><div class="fedi-meta"><strong>'+esc(x.author_name||'')+'</strong><span class="fedi-handle">@'+esc(x.author_acct||'')+'</span></div><div class="fedi-body">'+(x.content||'')+'</div></div></div>';
+        }).join('');
       }).catch(()=>{ c.innerHTML='<p class="comments-empty">No se pudieron cargar los comentarios.</p>'; });
     })();
     </script>
