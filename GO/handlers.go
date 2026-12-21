@@ -3,11 +3,14 @@ package main
 import (
 	"embed"
 	"encoding/json"
+	"html"
 	"html/template"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -377,7 +380,7 @@ func (app *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			app.render(w, "404.html", nil)
 			return
 		}
-		app.render(w, "single.html", map[string]any{"Post": post, "Type": "articles"})
+		app.render(w, "single.html", map[string]any{"Post": app.withKutpodPlayer(post), "Type": "articles"})
 		return
 	}
 	if len(segs) >= 2 && segs[0] == "page" {
@@ -387,7 +390,7 @@ func (app *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			app.render(w, "404.html", nil)
 			return
 		}
-		app.render(w, "single.html", map[string]any{"Post": post, "Type": "pages"})
+		app.render(w, "single.html", map[string]any{"Post": app.withKutpodPlayer(post), "Type": "pages"})
 		return
 	}
 	if len(segs) >= 2 && (segs[0] == "category" || segs[0] == "tag") {
@@ -433,7 +436,8 @@ func (app *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		postType = "articles"
 	}
 	if post != nil && post.Status == "published" {
-		app.render(w, "single.html", map[string]any{"Post": post, "Type": postType})
+		rendered := app.withKutpodPlayer(post)
+		app.render(w, "single.html", map[string]any{"Post": rendered, "Type": postType})
 		return
 	}
 	w.WriteHeader(http.StatusNotFound)
@@ -1019,4 +1023,58 @@ func (app *App) handleAdminEditor(w http.ResponseWriter, r *http.Request, user s
 		"FAAccountAcct":   faAccountAcct,
 		"FAAutoPublish":   faAutoPublish,
 	})
+}
+
+var reKutpodURL = regexp.MustCompile(`https?://[^\s<>"']+/(@[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+|embed/[^\s<>"']+)`)
+
+func (app *App) withKutpodPlayer(post *ContentItem) *ContentItem {
+	if post == nil || !app.blogCfg.HasPlugin("kutpod") {
+		return post
+	}
+	rawURL := strings.TrimSpace(post.KutpodURL)
+	if rawURL == "" {
+		if m := reKutpodURL.FindString(post.Content); m != "" {
+			rawURL = m
+		}
+	}
+	if rawURL == "" {
+		return post
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return post
+	}
+	path := strings.TrimSuffix(u.Path, "/")
+	var embedURL string
+	if strings.HasPrefix(path, "/embed/") {
+		embedURL = u.Scheme + "://" + u.Host + path
+	} else if strings.HasPrefix(path, "/@") {
+		embedURL = u.Scheme + "://" + u.Host + "/embed" + path
+	} else {
+		return post
+	}
+
+	pos := "top"
+	if b, err := os.ReadFile(filepath.Join(app.svcCfg.DataDir, "content", "kutpod_config.json")); err == nil {
+		var cfg struct {
+			PlayerPosition string `json:"player_position"`
+		}
+		if json.Unmarshal(b, &cfg) == nil && cfg.PlayerPosition != "" {
+			pos = cfg.PlayerPosition
+		}
+	}
+
+	playerHTML := `<div class="kutpod-player-container" style="margin:1.25rem 0"><iframe id="kutpod-player-frame" src="` + html.EscapeString(embedURL) + `" class="kutpod-player-frame" style="width:100%;height:175px;min-height:175px;border:none;border-radius:14px" allow="encrypted-media; fullscreen" loading="lazy"></iframe></div>`
+
+	cp := *post
+	body := cp.Content
+	if strings.Contains(body, "[kutpod]") {
+		body = strings.ReplaceAll(body, "[kutpod]", playerHTML)
+	} else if pos == "bottom" {
+		body = body + playerHTML
+	} else {
+		body = playerHTML + body
+	}
+	cp.Content = body
+	return &cp
 }
