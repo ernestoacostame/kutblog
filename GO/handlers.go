@@ -1067,7 +1067,10 @@ func (app *App) withKutpodPlayer(post *ContentItem) *ContentItem {
 	playerHTML := `<div class="kutpod-player-container" style="margin:1.25rem 0"><iframe id="kutpod-player-frame" src="` + html.EscapeString(embedURL) + `" class="kutpod-player-frame" style="width:100%;height:175px;min-height:175px;border:none;border-radius:14px" allow="encrypted-media; fullscreen" loading="lazy"></iframe></div>`
 
 	cp := *post
-	body := cp.Content
+	body := cp.RenderedHTML
+	if body == "" {
+		body = cp.Content
+	}
 	if strings.Contains(body, "[kutpod]") {
 		body = strings.ReplaceAll(body, "[kutpod]", playerHTML)
 	} else if pos == "bottom" {
@@ -1075,6 +1078,7 @@ func (app *App) withKutpodPlayer(post *ContentItem) *ContentItem {
 	} else {
 		body = playerHTML + body
 	}
+	cp.RenderedHTML = body
 	cp.Content = body
 	return &cp
 }
