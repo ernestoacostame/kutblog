@@ -7,6 +7,7 @@ import (
 	"html"
 	"html/template"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -987,7 +988,7 @@ func (app *App) handleAdminEditor(w http.ResponseWriter, r *http.Request, user s
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		if ct == "articles" && app.blogCfg.HasPlugin("fediverse-account") && !app.blogCfg.HasPlugin("fediverse") {
+		if ct == "articles" && app.blogCfg.HasPlugin("fediverse-account") {
 			faAction := r.FormValue("fa_action")
 			if (r.FormValue("fa_delete") == "1" || faAction == "delete_toot") && it.MastodonURL != "" {
 				if err := app.faDeleteStatus(it.MastodonURL); err == nil {
@@ -995,6 +996,8 @@ func (app *App) handleAdminEditor(w http.ResponseWriter, r *http.Request, user s
 						savedItem.MastodonURL = ""
 						_, _ = app.store.Save(ct, savedItem, newSlug)
 					}
+				} else {
+					log.Printf("fediverse-account delete error (%s): %v", newSlug, err)
 				}
 			} else if it.Status == "published" && (r.FormValue("fa_publish") == "1" || r.FormValue("fa_resend") == "1" || faAction == "republish_toot") {
 				force := r.FormValue("fa_resend") == "1" || faAction == "republish_toot"
@@ -1003,6 +1006,8 @@ func (app *App) handleAdminEditor(w http.ResponseWriter, r *http.Request, user s
 						savedItem.MastodonURL = tootURL
 						_, _ = app.store.Save(ct, savedItem, newSlug)
 					}
+				} else if err != nil {
+					log.Printf("fediverse-account publish error (%s): %v", newSlug, err)
 				}
 			}
 		}

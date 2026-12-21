@@ -12,7 +12,9 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"html"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -476,9 +478,9 @@ func (app *App) apBroadcastActorUpdate() {
 func (app *App) buildAPNote(base, actorURL, handle string, it *ContentItem) map[string]any {
 	noteID := actorURL + "/notes/" + it.Slug
 	artURL := base + "/article/" + it.Slug
-	pub := it.CreatedAt
-	if pub == "" {
-		pub = time.Now().UTC().Format(time.RFC3339)
+	pub := time.Now().UTC().Format(time.RFC3339)
+	if t, ok := frParseTime(it.CreatedAt); ok {
+		pub = t.UTC().Format(time.RFC3339)
 	}
 	return map[string]any{
 		"@context":     "https://www.w3.org/ns/activitystreams",
@@ -487,7 +489,7 @@ func (app *App) buildAPNote(base, actorURL, handle string, it *ContentItem) map[
 		"published":    pub,
 		"attributedTo": actorURL,
 		"url":          artURL,
-		"content":      fmt.Sprintf("<p><strong>%s</strong></p><p>%s</p><p><a href=\"%s\">%s</a></p>", it.Title, it.PlainExcerpt, artURL, artURL),
+		"content":      fmt.Sprintf("<p><strong>%s</strong></p><p>%s</p><p><a href=\"%s\">%s</a></p>", html.EscapeString(it.Title), html.EscapeString(it.PlainExcerpt), html.EscapeString(artURL), html.EscapeString(artURL)),
 		"to":           []string{"https://www.w3.org/ns/activitystreams#Public"},
 		"cc":           []string{actorURL + "/followers"},
 	}
@@ -548,6 +550,10 @@ func (app *App) signAndSendAPBlog(actorURL, inboxURI string, payload any) error 
 		return err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+		return fmt.Errorf("HTTP %d from %s: %s", resp.StatusCode, inboxURI, strings.TrimSpace(string(respBody)))
+	}
 	return nil
 }
 
@@ -570,10 +576,19 @@ func (app *App) apDeliverArticle(it *ContentItem) {
 	handle := app.apBlogHandle()
 	actorURL := base + "/users/" + handle
 	act := app.buildAPCreateActivity(base, actorURL, handle, it)
+	if db, err := app.openFediverseDB(); err == nil {
+		if raw, err := json.Marshal(act); err == nil {
+			actID, _ := act["id"].(string)
+			_, _ = db.Exec(`INSERT OR REPLACE INTO ap_outbox (activity_id, type, object_json) VALUES (?, 'Create', ?)`, actID, string(raw))
+		}
+		_ = db.Close()
+	}
 	followers := app.loadAPFollowers()
 	for _, f := range followers {
 		if inbox := f["inbox"]; inbox != "" {
-			_ = app.signAndSendAPBlog(actorURL, inbox, act)
+			if err := app.signAndSendAPBlog(actorURL, inbox, act); err != nil {
+				log.Printf("apDeliverArticle error (%s -> %s): %v", it.Slug, inbox, err)
+			}
 		}
 	}
 }
