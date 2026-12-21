@@ -9,21 +9,8 @@
   <script>(function () { try { var t = localStorage.getItem('kut_theme'); if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); } catch (e) { } })();</script>
   <style>
     :root {
-      --accent: {
-          {
-          .BlogCfg.ThemeColor
-        }
-      }
-
-      ;
-
-      --accent-rgb: {
-          {
-          .BlogCfg.AccentRGB
-        }
-      }
-
-      ;
+      --accent: {{if .BlogCfg.ThemeColor}}{{.BlogCfg.ThemeColor}}{{else}}#6366f1{{end}};
+      --accent-rgb: {{if .BlogCfg.AccentRGB}}{{.BlogCfg.AccentRGB}}{{else}}99, 102, 241{{end}};
     }
   </style>
   <link rel="stylesheet" href="/static/themes/calendar.css">
