@@ -234,7 +234,8 @@
   <div class="card-body" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem">
     <div>
       <div style="font-weight:700;font-size:1rem">Estado de Republicación</div>
-      <div style="font-size:0.85rem;color:var(--text2)">Reglas activas programadas: <strong>{{len .FRRules}}</strong></div>
+      <div style="font-size:0.85rem;color:var(--text2)">Backend: <strong>{{.FRBackend.Label}}</strong> — {{.FRBackend.Detail}}</div>
+      <div style="font-size:0.85rem;color:var(--text2);margin-top:0.2rem">Reglas configuradas: <strong>{{len .FRRules}}</strong> · Cola: <strong>{{len .FRQueue}}</strong></div>
     </div>
     <form method="post" style="margin:0">
       <input type="hidden" name="fr_action" value="run_now">
@@ -248,36 +249,107 @@
     <form method="post" class="grid-2">
       <input type="hidden" name="fr_action" value="add_rule">
       <div class="field"><label>Nombre de la regla</label><input type="text" name="name" required placeholder="Ej: Artículos clásicos"></div>
-      <div class="field"><label>Cantidad</label><input type="number" name="quantity" value="1" min="1"></div>
+      <div class="field"><label>Prefijo del toot (opcional)</label><input type="text" name="custom_prefix" placeholder="Ej: Desde el archivo:"></div>
+      <div class="field"><label>Cantidad</label><input type="number" name="quantity" value="1" min="1" max="100"></div>
       <div class="field"><label>Periodo</label><select name="period">
           <option value="day">Día</option>
           <option value="week">Semana</option>
+          <option value="month">Mes</option>
+          <option value="year">Año</option>
         </select></div>
-      <div class="field" style="display:flex;align-items:flex-end"><button class="btn btn-primary" type="submit">Añadir regla</button></div>
+      <div class="field"><label>Rango de artículos</label><select name="date_range_mode">
+          <option value="all">Todos los publicados</option>
+          <option value="last">Últimos X...</option>
+          <option value="older_than">Más antiguos de X...</option>
+          <option value="between">Entre fechas</option>
+        </select></div>
+      <div class="field"><label>Valor / Unidad de rango</label>
+        <div style="display:flex;gap:0.5rem">
+          <input type="number" name="range_value" value="6" min="1" style="width:90px">
+          <select name="range_unit">
+            <option value="days">Días</option>
+            <option value="months" selected>Meses</option>
+            <option value="years">Años</option>
+          </select>
+        </div>
+      </div>
+      <div class="field"><label>Selección</label><select name="selection_mode">
+          <option value="random">Aleatorio</option>
+          <option value="oldest_first">Más antiguos primero</option>
+          <option value="newest_first">Más recientes primero</option>
+        </select></div>
+      <div class="field"><label>Evitar repetir (días)</label><input type="number" name="avoid_repeat_days" value="30" min="0" max="3650"></div>
+      <div class="field"><label>Horario</label><select name="time_mode">
+          <option value="random">Aleatorio (rango)</option>
+          <option value="fixed">Horas fijas</option>
+        </select></div>
+      <div class="field"><label>Horas fijas / Rango aleatorio</label>
+        <div style="display:flex;gap:0.5rem;align-items:center">
+          <input type="text" name="fixed_times" value="09:00" placeholder="09:00, 18:00">
+          <input type="time" name="random_start" value="08:00">
+          <input type="time" name="random_end" value="22:00">
+        </div>
+      </div>
+      <div class="field" style="grid-column:1 / -1;display:flex;justify-content:flex-end"><button class="btn btn-primary" type="submit">Añadir regla</button></div>
     </form>
   </div>
 </div>
-<div class="card">
+<div class="card" style="margin-bottom:1.25rem">
   <div class="card-header"><span class="card-title">Reglas configuradas</span></div>
   <table class="table">
     <thead>
       <tr>
         <th>Nombre</th>
         <th>Frecuencia</th>
-        <th>Acción</th>
+        <th>Estado</th>
+        <th>Acciones</th>
       </tr>
     </thead>
     <tbody>
       {{range .FRRules}}
       <tr>
-        <td>{{.name}}</td>
-        <td>{{.quantity}} / {{.period}}</td>
-        <td>
-          <form method="post" style="margin:0"><input type="hidden" name="fr_action" value="delete_rule"><input type="hidden" name="rule_id" value="{{.id}}"><button class="btn btn-danger btn-sm" type="submit">Eliminar</button></form>
+        <td>{{.Name}}</td>
+        <td>{{.Quantity}} / {{.Period}}</td>
+        <td>{{if .Enabled}}<span class="badge badge-success">Activa</span>{{else}}<span class="badge">Pausada</span>{{end}}</td>
+        <td style="display:flex;gap:0.4rem;flex-wrap:wrap">
+          <form method="post" style="margin:0"><input type="hidden" name="fr_action" value="toggle_rule"><input type="hidden" name="rule_id" value="{{.ID}}"><button class="btn btn-secondary btn-sm" type="submit">{{if .Enabled}}Pausar{{else}}Activar{{end}}</button></form>
+          <form method="post" style="margin:0"><input type="hidden" name="fr_action" value="generate_rule"><input type="hidden" name="rule_id" value="{{.ID}}"><button class="btn btn-secondary btn-sm" type="submit">Generar</button></form>
+          <form method="post" style="margin:0"><input type="hidden" name="fr_action" value="delete_rule"><input type="hidden" name="rule_id" value="{{.ID}}"><button class="btn btn-danger btn-sm" type="submit">Eliminar</button></form>
         </td>
       </tr>
       {{else}}
-      <tr><td colspan="3" style="text-align:center;color:var(--text3)">No hay reglas configuradas todavía.</td></tr>
+      <tr><td colspan="4" style="text-align:center;color:var(--text3)">No hay reglas configuradas todavía.</td></tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+<div class="card">
+  <div class="card-header"><span class="card-title">Cola de republicación</span></div>
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Artículo</th>
+        <th>Programado</th>
+        <th>Estado</th>
+        <th>Acción</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .FRQueue}}
+      <tr>
+        <td>{{.Title}}</td>
+        <td>{{.ScheduledAt}}</td>
+        <td>
+          {{if eq .Status "sent"}}<span class="badge badge-success">Enviado</span>
+          {{else if eq .Status "failed"}}<span class="badge badge-danger" title="{{.Error}}">Falló</span>
+          {{else}}<span class="badge badge-warning">Pendiente</span>{{end}}
+        </td>
+        <td>
+          <form method="post" style="margin:0"><input type="hidden" name="fr_action" value="delete_queue_item"><input type="hidden" name="queue_id" value="{{.ID}}"><button class="btn btn-danger btn-sm" type="submit">Quitar</button></form>
+        </td>
+      </tr>
+      {{else}}
+      <tr><td colspan="4" style="text-align:center;color:var(--text3)">No hay elementos en la cola.</td></tr>
       {{end}}
     </tbody>
   </table>

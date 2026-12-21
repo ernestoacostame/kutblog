@@ -34,6 +34,23 @@ func main() {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 
+	bgCtx, bgCancel := context.WithCancel(context.Background())
+	defer bgCancel()
+	go func() {
+		ticker := time.NewTicker(60 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-bgCtx.Done():
+				return
+			case <-ticker.C:
+				if app.blogCfg != nil && app.blogCfg.HasPlugin("fediverse-repost") {
+					app.frRunDueQueue(5)
+				}
+			}
+		}
+	}()
+
 	go func() {
 		log.Printf("KutBlog (Go) escuchando en http://%s (data_dir=%s)", svcCfg.ListenAddr, svcCfg.DataDir)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -42,6 +59,7 @@ func main() {
 	}()
 
 	<-stop
+	bgCancel()
 	log.Printf("Apagando KutBlog (Go) de forma segura...")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

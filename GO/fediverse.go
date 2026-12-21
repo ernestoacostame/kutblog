@@ -594,6 +594,19 @@ func (app *App) withPostExtras(r *http.Request, post *ContentItem, postType stri
 		cp.Content = withTOC
 		rendered = &cp
 	}
+	{
+		body := rendered.RenderedHTML
+		if body == "" {
+			body = rendered.Content
+		}
+		if strings.Contains(body, "kutblog-gallery") {
+			cp := *rendered
+			withGal := injectGalleryAssets(body)
+			cp.RenderedHTML = withGal
+			cp.Content = withGal
+			rendered = &cp
+		}
+	}
 	if postType != "articles" || rendered.MastodonURL != "" || !app.blogCfg.HasPlugin("fediverse") {
 		return rendered
 	}

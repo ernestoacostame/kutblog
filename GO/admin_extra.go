@@ -458,36 +458,77 @@ func (app *App) handleAdminExtra(w http.ResponseWriter, r *http.Request, user st
 						msg = fmt.Sprintf("Carpeta '%s' creada correctamente.", nm)
 					}
 				case "fediverse-repost":
-					frFile := filepath.Join(app.svcCfg.DataDir, "content", "fediverse_repost.json")
-					var frData struct {
-						Rules []map[string]any `json:"rules"`
-					}
-					if b, err := os.ReadFile(frFile); err == nil {
-						_ = json.Unmarshal(b, &frData)
-					}
 					frAct := r.FormValue("fr_action")
-					if frAct == "add_rule" {
-						frData.Rules = append(frData.Rules, map[string]any{
-							"id":       fmt.Sprintf("rule_%d", time.Now().Unix()),
-							"name":     r.FormValue("name"),
-							"enabled":  true,
-							"quantity": r.FormValue("quantity"),
-							"period":   r.FormValue("period"),
-						})
-					} else if frAct == "delete_rule" {
-						rid := r.FormValue("rule_id")
-						var kept []map[string]any
-						for _, rl := range frData.Rules {
-							if rl["id"] != rid {
-								kept = append(kept, rl)
+					if frAct == "run_now" {
+						gen, sent, failed := app.frRunDueQueue(10)
+						msg = fmt.Sprintf("Cola ejecutada: %d generados, %d enviados, %d fallidos.", gen, sent, failed)
+					} else {
+						app.frMu.Lock()
+						frData := app.frLoadData()
+						switch frAct {
+						case "add_rule":
+							newRule := frSanitizeRuleFromRequest(r, nil)
+							if newRule.Enabled {
+								app.frGenerateForRule(&frData, &newRule, false, time.Now())
 							}
+							frData.Rules = append(frData.Rules, newRule)
+							_ = app.frSaveData(frData)
+							msg = "Regla de republicación añadida."
+						case "toggle_rule":
+							rid := r.FormValue("rule_id")
+							for i := range frData.Rules {
+								if frData.Rules[i].ID == rid {
+									frData.Rules[i].Enabled = !frData.Rules[i].Enabled
+									frData.Rules[i].UpdatedAt = time.Now().Format(time.RFC3339)
+									break
+								}
+							}
+							_ = app.frSaveData(frData)
+							msg = "Estado de regla actualizado."
+						case "generate_rule":
+							rid := r.FormValue("rule_id")
+							added := 0
+							for i := range frData.Rules {
+								if frData.Rules[i].ID == rid {
+									added = app.frGenerateForRule(&frData, &frData.Rules[i], true, time.Now())
+									break
+								}
+							}
+							_ = app.frSaveData(frData)
+							msg = fmt.Sprintf("Cola regenerada (%d elementos programados).", added)
+						case "delete_rule":
+							rid := r.FormValue("rule_id")
+							var kept []FRRule
+							for _, rl := range frData.Rules {
+								if rl.ID != rid {
+									kept = append(kept, rl)
+								}
+							}
+							var keptQ []FRQueueItem
+							for _, q := range frData.Queue {
+								if q.RuleID == rid && q.Status == "pending" {
+									continue
+								}
+								keptQ = append(keptQ, q)
+							}
+							frData.Rules = kept
+							frData.Queue = keptQ
+							_ = app.frSaveData(frData)
+							msg = "Regla eliminada."
+						case "delete_queue_item":
+							qid := r.FormValue("queue_id")
+							var keptQ []FRQueueItem
+							for _, q := range frData.Queue {
+								if q.ID != qid {
+									keptQ = append(keptQ, q)
+								}
+							}
+							frData.Queue = keptQ
+							_ = app.frSaveData(frData)
+							msg = "Elemento de cola eliminado."
 						}
-						frData.Rules = kept
+						app.frMu.Unlock()
 					}
-					if out, err := json.MarshalIndent(frData, "", "    "); err == nil {
-						_ = os.WriteFile(frFile, out, 0o644)
-					}
-					msg = "Reglas de republicación actualizadas."
 				}
 			}
 
@@ -516,12 +557,8 @@ func (app *App) handleAdminExtra(w http.ResponseWriter, r *http.Request, user st
 			if b, err := os.ReadFile(filepath.Join(app.svcCfg.DataDir, "content", "media_folders.json")); err == nil {
 				_ = json.Unmarshal(b, &mfData)
 			}
-			var frData struct {
-				Rules []map[string]any `json:"rules"`
-			}
-			if b, err := os.ReadFile(filepath.Join(app.svcCfg.DataDir, "content", "fediverse_repost.json")); err == nil {
-				_ = json.Unmarshal(b, &frData)
-			}
+			frData := app.frLoadData()
+			frBackend := app.frFediverseBackend()
 			var fedFollowers []map[string]string
 			var fedBlocks []string
 			if pluginID == "fediverse" {
@@ -576,6 +613,8 @@ func (app *App) handleAdminExtra(w http.ResponseWriter, r *http.Request, user st
 				"Secciones":    secList,
 				"MediaFolders": mfData.Folders,
 				"FRRules":      frData.Rules,
+				"FRQueue":      frData.Queue,
+				"FRBackend":    frBackend,
 				"FedFollowers": fedFollowers,
 				"FedBlocks":    fedBlocks,
 				"FedUser":      fedUser,

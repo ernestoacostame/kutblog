@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -27,6 +28,7 @@ type App struct {
 	store   *ContentStore
 	auth    *AuthManager
 	tmpl    *template.Template
+	frMu    sync.Mutex
 }
 
 func NewApp(svcCfg *ServiceConfig) *App {
