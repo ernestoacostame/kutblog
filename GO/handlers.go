@@ -1016,9 +1016,22 @@ func (app *App) handleAdminEditor(w http.ResponseWriter, r *http.Request, user s
 				}
 			}
 		}
-		if ct == "articles" && app.blogCfg.HasPlugin("fediverse") && it.Status == "published" {
-			if savedItem := app.store.Get(ct, newSlug); savedItem != nil {
-				go app.apDeliverArticle(savedItem)
+		if ct == "articles" && app.blogCfg.HasPlugin("fediverse") {
+			apAction := r.FormValue("fediverse_action")
+			if r.FormValue("fediverse_delete") == "1" || apAction == "delete" {
+				go app.apDeleteArticle(newSlug)
+			} else if it.Status == "published" {
+				resend := r.FormValue("fediverse_resend") == "1" || apAction == "resend"
+				if savedItem := app.store.Get(ct, newSlug); savedItem != nil {
+					go func(item *ContentItem, isResend bool) {
+						if isResend {
+							app.apDeleteArticle(item.Slug)
+						}
+						app.apDeliverArticleWithResend(item, isResend)
+					}(savedItem, resend)
+				}
+			} else if it.Status == "draft" || it.Status == "scheduled" {
+				go app.apDeleteArticle(newSlug)
 			}
 		}
 		if ct == "articles" && app.blogCfg.HasPlugin("newsletter") && it.Status == "published" {

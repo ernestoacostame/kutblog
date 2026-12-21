@@ -710,7 +710,22 @@ admin_header(($is_new ? __raw('editor_new_article') : __raw('editor_edit_article
             </div>
           </div>
 
-          <?php if (!cms_plugin_is_active('fediverse')): ?>
+          <?php if (cms_plugin_is_active('fediverse')): ?>
+          <?php if ($type === 'articles'): ?>
+          <div class="sheet-group">
+            <label class="sheet-label">Fediverso (Instancia / ActivityPub)</label>
+            <div class="sheet-hint" style="margin-bottom:0.5rem;">Envía o elimina manualmente este artículo en los seguidores de tu instancia ActivityPub.</div>
+            <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+              <button type="submit" name="fediverse_action" value="resend" class="btn btn-secondary btn-sm" style="font-size:0.76rem; padding:3px 8px;">
+                ↻ Enviar / Reenviar al Fediverso
+              </button>
+              <button type="submit" name="fediverse_action" value="delete" class="btn btn-secondary btn-sm" style="font-size:0.76rem; padding:3px 8px; color:var(--red, #e5534b);" onclick="return confirm('¿Eliminar esta publicación del Fediverso?');">
+                🗑 Eliminar del Fediverso
+              </button>
+            </div>
+          </div>
+          <?php endif; ?>
+          <?php else: ?>
           <div class="sheet-group">
             <label class="sheet-label">URL de Mastodon</label>
             <input type="text" name="mastodon_url" placeholder="<?= __raw("panel_mastodon_ph") ?>"

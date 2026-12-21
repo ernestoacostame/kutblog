@@ -569,6 +569,10 @@ func (app *App) sendAPAccept(actorURL, followerActor string, followAct map[strin
 }
 
 func (app *App) apDeliverArticle(it *ContentItem) {
+	app.apDeliverArticleWithResend(it, false)
+}
+
+func (app *App) apDeliverArticleWithResend(it *ContentItem, resend bool) {
 	if !app.blogCfg.HasPlugin("fediverse") || it == nil || it.Status != "published" {
 		return
 	}
@@ -576,6 +580,15 @@ func (app *App) apDeliverArticle(it *ContentItem) {
 	handle := app.apBlogHandle()
 	actorURL := base + "/users/" + handle
 	act := app.buildAPCreateActivity(base, actorURL, handle, it)
+	if resend {
+		suffix := fmt.Sprintf("-%d", time.Now().Unix())
+		act["id"] = actorURL + "/activities/" + it.Slug + suffix
+		act["published"] = time.Now().UTC().Format(time.RFC3339)
+		if obj, ok := act["object"].(map[string]any); ok {
+			obj["id"] = actorURL + "/notes/" + it.Slug + suffix
+			obj["published"] = act["published"]
+		}
+	}
 	if db, err := app.openFediverseDB(); err == nil {
 		if raw, err := json.Marshal(act); err == nil {
 			actID, _ := act["id"].(string)
@@ -588,6 +601,61 @@ func (app *App) apDeliverArticle(it *ContentItem) {
 		if inbox := f["inbox"]; inbox != "" {
 			if err := app.signAndSendAPBlog(actorURL, inbox, act); err != nil {
 				log.Printf("apDeliverArticle error (%s -> %s): %v", it.Slug, inbox, err)
+			}
+		}
+	}
+}
+
+func (app *App) apDeleteArticle(slug string) {
+	if !app.blogCfg.HasPlugin("fediverse") || strings.TrimSpace(slug) == "" {
+		return
+	}
+	base := strings.TrimRight(app.blogCfg.BaseURL, "/")
+	handle := app.apBlogHandle()
+	actorURL := base + "/users/" + handle
+
+	noteIDs := map[string]bool{
+		actorURL + "/notes/" + slug: true,
+	}
+	if db, err := app.openFediverseDB(); err == nil {
+		if rows, err := db.Query(`SELECT activity_id, object_json FROM ap_outbox WHERE type = 'Create' AND (activity_id LIKE ? OR activity_id LIKE ?)`, "%/activities/"+slug, "%/activities/"+slug+"-%"); err == nil {
+			for rows.Next() {
+				var actID, objJSON string
+				if rows.Scan(&actID, &objJSON) == nil {
+					var act map[string]any
+					if json.Unmarshal([]byte(objJSON), &act) == nil {
+						if obj, ok := act["object"].(map[string]any); ok {
+							if nid, ok := obj["id"].(string); ok && nid != "" {
+								noteIDs[nid] = true
+							}
+						}
+					}
+				}
+			}
+			_ = rows.Close()
+		}
+		_, _ = db.Exec(`DELETE FROM ap_outbox WHERE type = 'Create' AND (activity_id LIKE ? OR activity_id LIKE ?)`, "%/activities/"+slug, "%/activities/"+slug+"-%")
+		_ = db.Close()
+	}
+
+	followers := app.loadAPFollowers()
+	for nid := range noteIDs {
+		delAct := map[string]any{
+			"@context": "https://www.w3.org/ns/activitystreams",
+			"id":       fmt.Sprintf("%s#delete-%s-%d", actorURL, slug, time.Now().UnixNano()),
+			"type":     "Delete",
+			"actor":    actorURL,
+			"to":       []string{"https://www.w3.org/ns/activitystreams#Public"},
+			"object": map[string]any{
+				"id":   nid,
+				"type": "Tombstone",
+			},
+		}
+		for _, f := range followers {
+			if inbox := f["inbox"]; inbox != "" {
+				if err := app.signAndSendAPBlog(actorURL, inbox, delAct); err != nil {
+					log.Printf("apDeleteArticle error (%s -> %s): %v", slug, inbox, err)
+				}
 			}
 		}
 	}

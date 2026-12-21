@@ -504,7 +504,22 @@
         </div>
       </div>
 
-      {{if not .HasFediverse}}
+      {{if .HasFediverse}}
+      {{if eq .ContentType "articles"}}
+      <div class="sheet-group">
+        <div class="sheet-label">Fediverso (Instancia / ActivityPub)</div>
+        <div class="sheet-hint" style="margin-bottom:0.5rem;">Envía o elimina manualmente este artículo en los seguidores de tu instancia ActivityPub.</div>
+        <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+          <button type="submit" name="fediverse_action" value="resend" class="btn btn-secondary btn-sm" style="font-size:0.76rem; padding:3px 8px;">
+            ↻ Enviar / Reenviar al Fediverso
+          </button>
+          <button type="submit" name="fediverse_action" value="delete" class="btn btn-secondary btn-sm" style="font-size:0.76rem; padding:3px 8px; color:var(--red, #e5534b);" onclick="return confirm('¿Eliminar esta publicación del Fediverso?');">
+            🗑 Eliminar del Fediverso
+          </button>
+        </div>
+      </div>
+      {{end}}
+      {{else}}
       <div class="sheet-group">
         <div class="sheet-label">{{tr .AdminLang "panel_mastodon"}}</div>
         <input type="text" name="mastodon_url" value="{{.Item.MastodonURL}}" placeholder="{{tr .AdminLang "panel_mastodon_ph"}}">
