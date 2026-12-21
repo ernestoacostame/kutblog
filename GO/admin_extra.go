@@ -314,6 +314,30 @@ func (app *App) handleAdminExtra(w http.ResponseWriter, r *http.Request, user st
 							}
 							msg = fmt.Sprintf("Dominio '%s' desbloqueado.", dom)
 						}
+					case "fediverse_refresh_followers":
+						updated := 0
+						if db, err := sql.Open("sqlite", dbPath); err == nil {
+							var actors []string
+							if rows, err := db.Query(`SELECT actor_url FROM ap_followers`); err == nil {
+								for rows.Next() {
+									var au string
+									if rows.Scan(&au) == nil && au != "" {
+										actors = append(actors, au)
+									}
+								}
+								_ = rows.Close()
+							}
+							for _, au := range actors {
+								nm, fh, ib, av := app.apFetchActorInfo(au)
+								if av != "" || ib != "" {
+									_, _ = db.Exec(`UPDATE ap_followers SET name = COALESCE(NULLIF(?, ''), name), handle = COALESCE(NULLIF(?, ''), handle), inbox = COALESCE(NULLIF(?, ''), inbox), avatar = COALESCE(NULLIF(?, ''), avatar) WHERE actor_url = ?`,
+										nm, fh, ib, av, au)
+									updated++
+								}
+							}
+							_ = db.Close()
+						}
+						msg = fmt.Sprintf("Perfiles de seguidores actualizados (%d).", updated)
 					case "fediverse_reset":
 						if db, err := sql.Open("sqlite", dbPath); err == nil {
 							_, _ = db.Exec(`DELETE FROM ap_followers`)
@@ -568,7 +592,16 @@ func (app *App) handleAdminExtra(w http.ResponseWriter, r *http.Request, user st
 						for rows.Next() {
 							var nm, h, au, av string
 							if rows.Scan(&nm, &h, &au, &av) == nil {
-								fedFollowers = append(fedFollowers, map[string]string{"name": nm, "handle": h, "actor_url": au, "avatar": av})
+								initSrc := strings.TrimSpace(nm)
+								if initSrc == "" {
+									initSrc = strings.TrimPrefix(strings.TrimSpace(h), "@")
+								}
+								initial := "?"
+								for _, r := range initSrc {
+									initial = strings.ToUpper(string(r))
+									break
+								}
+								fedFollowers = append(fedFollowers, map[string]string{"name": nm, "handle": h, "actor_url": au, "avatar": av, "initial": initial})
 							}
 						}
 						_ = rows.Close()

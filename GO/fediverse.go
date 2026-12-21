@@ -652,9 +652,9 @@ func (app *App) apFetchActorInfo(actorURL string) (name, fullHandle, inbox, avat
 	if err != nil {
 		return
 	}
-	req.Header.Set("Accept", "application/activity+json, application/ld+json, application/json")
+	req.Header.Set("Accept", `application/activity+json, application/ld+json; profile="https://www.w3.org/ns/activitystreams", application/json`)
 	req.Header.Set("User-Agent", "KutBlog/1.0")
-	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	resp, err := (&http.Client{Timeout: 8 * time.Second}).Do(req)
 	if err != nil {
 		return
 	}
@@ -679,12 +679,26 @@ func (app *App) apFetchActorInfo(actorURL string) (name, fullHandle, inbox, avat
 	if ib, ok := info["inbox"].(string); ok {
 		inbox = strings.TrimSpace(ib)
 	}
-	if icon, ok := info["icon"].(map[string]any); ok {
-		if av, ok := icon["url"].(string); ok {
-			avatar = strings.TrimSpace(av)
+	avatar = apExtractIconURL(info["icon"])
+	return
+}
+
+func apExtractIconURL(v any) string {
+	switch x := v.(type) {
+	case string:
+		return strings.TrimSpace(x)
+	case map[string]any:
+		if av, ok := x["url"].(string); ok {
+			return strings.TrimSpace(av)
+		}
+	case []any:
+		for _, item := range x {
+			if u := apExtractIconURL(item); u != "" {
+				return u
+			}
 		}
 	}
-	return
+	return ""
 }
 
 func (app *App) addAPFollowerFull(actor, handle, inbox, name, avatar string) {

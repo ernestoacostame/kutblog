@@ -103,7 +103,15 @@
 
   <div style="display:flex; flex-direction:column; gap:1.5rem">
     <div class="card" style="margin-bottom:0">
-      <div class="card-header"><span class="card-title">Seguidores en el Fediverso ({{len .FedFollowers}})</span></div>
+      <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem">
+        <span class="card-title">Seguidores en el Fediverso ({{len .FedFollowers}})</span>
+        {{if .FedFollowers}}
+        <form method="POST" style="margin:0">
+          <input type="hidden" name="_form" value="fediverse_refresh_followers">
+          <button type="submit" class="btn btn-secondary btn-sm" title="Actualizar avatares y perfiles">&#8635; Actualizar</button>
+        </form>
+        {{end}}
+      </div>
       <div class="card-body" style="padding:0">
         {{if not .FedFollowers}}
           <div style="text-align:center; padding:3rem; color:var(--muted)"><p style="font-size:0.875rem">Aún no tienes seguidores.</p></div>
@@ -111,7 +119,12 @@
           <div style="max-height:380px; overflow-y:auto; display:flex; flex-direction:column">
             {{range .FedFollowers}}
               <div style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem 1rem; border-bottom:1px solid var(--border)">
-                <img src="{{if .avatar}}{{.avatar}}{{else}}/favicon.ico{{end}}" style="width:34px; height:34px; border-radius:50%; object-fit:cover; background:var(--surface2)">
+                {{if .avatar}}
+                  <img src="{{.avatar}}" referrerpolicy="no-referrer" loading="lazy" alt="" style="width:34px; height:34px; border-radius:50%; object-fit:cover; background:var(--surface2); flex-shrink:0" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+                  <span style="display:none; width:34px; height:34px; border-radius:50%; background:var(--surface2); color:var(--text2); align-items:center; justify-content:center; font-weight:700; font-size:0.85rem; flex-shrink:0">{{.initial}}</span>
+                {{else}}
+                  <span style="display:flex; width:34px; height:34px; border-radius:50%; background:var(--surface2); color:var(--text2); align-items:center; justify-content:center; font-weight:700; font-size:0.85rem; flex-shrink:0">{{.initial}}</span>
+                {{end}}
                 <div style="flex:1; min-width:0">
                   <div style="font-weight:600; font-size:0.85rem; color:var(--text)">{{if .name}}{{.name}}{{else}}{{.handle}}{{end}}</div>
                   <div style="font-size:0.75rem; color:var(--muted); font-family:monospace"><a href="{{.actor_url}}" target="_blank" style="color:inherit">{{.handle}}</a></div>
