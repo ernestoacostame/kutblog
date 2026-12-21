@@ -528,6 +528,20 @@
             <input type="checkbox" name="fa_delete" value="1">
             <span>Eliminar toot actual al guardar</span>
           </label>
+          <div style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.25rem;">
+            <button type="submit" name="fa_action" value="republish_toot" class="btn btn-secondary btn-sm" style="font-size:0.76rem; padding:3px 8px;">
+              ↻ Volver a publicar
+            </button>
+            <button type="submit" name="fa_action" value="delete_toot" class="btn btn-secondary btn-sm" style="font-size:0.76rem; padding:3px 8px; color:var(--red, #e5534b);" onclick="return confirm('¿Eliminar este toot de Mastodon?');">
+              🗑 Eliminar toot
+            </button>
+          </div>
+          {{else}}
+          <div style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.25rem;">
+            <button type="submit" name="fa_action" value="publish_toot" class="btn btn-secondary btn-sm" style="font-size:0.76rem; padding:3px 8px;">
+              🐘 Enviar toot ahora
+            </button>
+          </div>
           {{end}}
         </div>
         {{end}}

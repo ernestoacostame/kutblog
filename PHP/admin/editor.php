@@ -114,12 +114,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         // Si estaba federado y se pasa a borrador o programado, eliminar la publicación en el Fediverso
                         ap_delete_article($slug);
                     }
-                } elseif (cms_plugin_is_active('fediverse-account')) {
+                }
+                if (cms_plugin_is_active('fediverse-account')) {
                     require_once dirname(__DIR__) . '/plugins/fediverse-account/fediverse-account.php';
                     $faAction  = $_POST['fa_action'] ?? '';
                     $faRepub   = !empty($_POST['fa_resend']) || $faAction === 'republish_toot';
                     $faDel     = !empty($_POST['fa_delete']) || $faAction === 'delete_toot' || $faRepub;
-                    $faPublish = !empty($_POST['fa_publish']);
+                    $faPublish = !empty($_POST['fa_publish']) || $faAction === 'publish_toot';
 
                     if ($faDel && !empty($post['mastodon_url'])) {
                         $delRes = fa_delete_status((string)$post['mastodon_url']);
@@ -741,6 +742,12 @@ admin_header(($is_new ? __raw('editor_new_article') : __raw('editor_edit_article
                   </button>
                   <button type="submit" name="fa_action" value="delete_toot" class="btn btn-secondary btn-sm" style="font-size:0.76rem; padding:3px 8px; color:var(--red, #e5534b);" onclick="return confirm('¿Eliminar este toot de Mastodon?');">
                     🗑 Eliminar toot
+                  </button>
+                </div>
+                <?php else: ?>
+                <div style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.25rem;">
+                  <button type="submit" name="fa_action" value="publish_toot" class="btn btn-secondary btn-sm" style="font-size:0.76rem; padding:3px 8px;">
+                    🐘 Enviar toot ahora
                   </button>
                 </div>
                 <?php endif; ?>

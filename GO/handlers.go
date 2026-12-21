@@ -990,8 +990,13 @@ func (app *App) handleAdminEditor(w http.ResponseWriter, r *http.Request, user s
 		}
 		if ct == "articles" && app.blogCfg.HasPlugin("fediverse-account") {
 			faAction := r.FormValue("fa_action")
-			if (r.FormValue("fa_delete") == "1" || faAction == "delete_toot") && it.MastodonURL != "" {
+			faRepub := r.FormValue("fa_resend") == "1" || faAction == "republish_toot"
+			faDel := r.FormValue("fa_delete") == "1" || faAction == "delete_toot" || faRepub
+			faPub := r.FormValue("fa_publish") == "1" || faAction == "publish_toot"
+
+			if faDel && it.MastodonURL != "" {
 				if err := app.faDeleteStatus(it.MastodonURL); err == nil {
+					it.MastodonURL = ""
 					if savedItem := app.store.Get(ct, newSlug); savedItem != nil {
 						savedItem.MastodonURL = ""
 						_, _ = app.store.Save(ct, savedItem, newSlug)
@@ -999,9 +1004,9 @@ func (app *App) handleAdminEditor(w http.ResponseWriter, r *http.Request, user s
 				} else {
 					log.Printf("fediverse-account delete error (%s): %v", newSlug, err)
 				}
-			} else if it.Status == "published" && (r.FormValue("fa_publish") == "1" || r.FormValue("fa_resend") == "1" || faAction == "republish_toot") {
-				force := r.FormValue("fa_resend") == "1" || faAction == "republish_toot"
-				if tootURL, err := app.faPublishArticle(it, force); err == nil && tootURL != "" {
+			}
+			if it.Status == "published" && (faRepub || (faPub && faAction != "delete_toot")) {
+				if tootURL, err := app.faPublishArticle(it, faRepub); err == nil && tootURL != "" {
 					if savedItem := app.store.Get(ct, newSlug); savedItem != nil {
 						savedItem.MastodonURL = tootURL
 						_, _ = app.store.Save(ct, savedItem, newSlug)
