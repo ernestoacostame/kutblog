@@ -122,6 +122,8 @@ func (app *App) render(w http.ResponseWriter, name string, data map[string]any) 
 	data["ThemeDark"] = strings.Contains(strings.ToLower(themeName), "dark")
 	data["SidebarCats"] = cats
 	data["NavPages"] = navPages
+	recentArts, _, _ := app.store.List("articles", true, 1, 8)
+	data["RecentArticles"] = recentArts
 	data["HasAmpliarFotos"] = app.blogCfg.HasPlugin("ampliar-fotos")
 	data["HasEstadisticas"] = app.blogCfg.HasPlugin("estadisticas")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -380,7 +382,7 @@ func (app *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			app.render(w, "404.html", nil)
 			return
 		}
-		app.render(w, "single.html", map[string]any{"Post": app.withKutpodPlayer(post), "Type": "articles"})
+		app.render(w, "single.html", map[string]any{"Post": app.withKutpodPlayer(post), "Type": "articles", "CanEdit": app.auth.CurrentUser(r) != ""})
 		return
 	}
 	if len(segs) >= 2 && segs[0] == "page" {
@@ -390,7 +392,7 @@ func (app *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			app.render(w, "404.html", nil)
 			return
 		}
-		app.render(w, "single.html", map[string]any{"Post": app.withKutpodPlayer(post), "Type": "pages"})
+		app.render(w, "single.html", map[string]any{"Post": app.withKutpodPlayer(post), "Type": "pages", "CanEdit": app.auth.CurrentUser(r) != ""})
 		return
 	}
 	if len(segs) >= 2 && (segs[0] == "category" || segs[0] == "tag") {
@@ -437,7 +439,7 @@ func (app *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if post != nil && post.Status == "published" {
 		rendered := app.withKutpodPlayer(post)
-		app.render(w, "single.html", map[string]any{"Post": rendered, "Type": postType})
+		app.render(w, "single.html", map[string]any{"Post": rendered, "Type": postType, "CanEdit": app.auth.CurrentUser(r) != ""})
 		return
 	}
 	w.WriteHeader(http.StatusNotFound)
