@@ -20,7 +20,8 @@ import (
 
 type AnalyticsEvent struct {
 	Type    string `json:"type"`
-	TS      string `json:"ts"`
+	TS      any    `json:"ts"`
+	Date    string `json:"date,omitempty"`
 	Visitor string `json:"visitor"`
 	Path    string `json:"path"`
 	Ref     string `json:"ref,omitempty"`
@@ -29,6 +30,32 @@ type AnalyticsEvent struct {
 	Browser string `json:"browser,omitempty"`
 	Depth   int    `json:"depth,omitempty"`
 	Dwell   int    `json:"dwell,omitempty"`
+}
+
+func parseAnalyticsTS(v any, dateFallback string) (time.Time, bool) {
+	switch x := v.(type) {
+	case string:
+		if t, err := time.Parse(time.RFC3339, x); err == nil {
+			return t, true
+		}
+		if n, err := strconv.ParseInt(x, 10, 64); err == nil && n > 0 {
+			return time.Unix(n, 0), true
+		}
+	case float64:
+		if x > 0 {
+			return time.Unix(int64(x), 0), true
+		}
+	case int64:
+		if x > 0 {
+			return time.Unix(x, 0), true
+		}
+	}
+	if dateFallback != "" {
+		if t, err := time.Parse("2006-01-02", dateFallback); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
 }
 
 func detectUAInfo(ua string, touch bool) (device, osName, browser string) {
@@ -82,24 +109,33 @@ func (app *App) handleTrackAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ua := r.UserAgent()
-	if isBotUA(ua) || app.auth.CurrentUser(r) != "" {
+	trackAdmin, _ := app.blogCfg.raw["analytics_track_admin"].(bool)
+	if isBotUA(ua) || (!trackAdmin && app.auth.CurrentUser(r) != "") {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	var payload struct {
-		Type  string `json:"type"`
-		Path  string `json:"path"`
-		Ref   string `json:"ref"`
-		Touch bool   `json:"touch"`
-		Depth int    `json:"depth"`
-		Dwell int    `json:"dwell"`
+		Type     string `json:"type"`
+		Path     string `json:"path"`
+		Ref      string `json:"ref"`
+		Referrer string `json:"referrer"`
+		Touch    bool   `json:"touch"`
+		Depth    int    `json:"depth"`
+		Dwell    int    `json:"dwell"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&payload); err != nil || payload.Path == "" {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
+	if payload.Ref == "" {
+		payload.Ref = payload.Referrer
+	}
 	if payload.Type != "scroll" {
-		payload.Type = "view"
+		if payload.Depth > 0 || payload.Dwell > 0 {
+			payload.Type = "scroll"
+		} else {
+			payload.Type = "view"
+		}
 	}
 	ip := r.RemoteAddr
 	if xf := r.Header.Get("X-Forwarded-For"); xf != "" {
@@ -214,8 +250,8 @@ func (app *App) handleAdminAnalytics(w http.ResponseWriter, r *http.Request, use
 			if json.Unmarshal(sc.Bytes(), &ev) != nil {
 				continue
 			}
-			ts, err := time.Parse(time.RFC3339, ev.TS)
-			if err != nil {
+			ts, ok := parseAnalyticsTS(ev.TS, ev.Date)
+			if !ok {
 				continue
 			}
 			if !cutoff.IsZero() && ts.Before(cutoff) {

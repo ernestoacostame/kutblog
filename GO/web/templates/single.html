@@ -104,8 +104,5 @@
 <link rel="stylesheet" href="/plugins/ampliar-fotos/visor.css">
 <script src="/plugins/ampliar-fotos/visor.js" defer></script>
 {{end}}
-{{if .HasEstadisticas}}
-<script>fetch('/api/track',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:location.pathname,ref:document.referrer})}).catch(function(){});</script>
-{{end}}
 </body>
 </html>

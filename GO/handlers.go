@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"embed"
 	"encoding/json"
 	"html"
@@ -146,9 +147,65 @@ func (app *App) render(w http.ResponseWriter, name string, data map[string]any) 
 			name = "theme_systeminside_single.html"
 		}
 	}
-	if err := app.tmpl.ExecuteTemplate(w, name, data); err != nil {
+	var buf bytes.Buffer
+	if err := app.tmpl.ExecuteTemplate(&buf, name, data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
+	htmlOut := buf.String()
+	const trackerScript = `<!-- KutBlog Anonymous Tracking (Cookie-Free) -->
+<script>
+(function(){
+  try {
+    var path = location.pathname;
+    if (path.indexOf('/admin') !== -1 || path.indexOf('/api') !== -1) return;
+    var trackUrl = '/api/track';
+    var ref = '';
+    if (document.referrer) { try { if (new URL(document.referrer, location.href).host !== location.host) ref = document.referrer; } catch(e){} }
+    var touch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+    var viewPayload = JSON.stringify({ type: 'view', path: path, referrer: ref, touch: touch });
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon(trackUrl, new Blob([viewPayload], { type: 'application/json' }));
+    } else {
+      fetch(trackUrl, { method: 'POST', body: viewPayload, headers: { 'Content-Type': 'application/json' }, keepalive: true }).catch(function(){});
+    }
+    var maxDepth = 0, dwellSec = 0, idleCount = 0, sent = false;
+    function calcDepth() {
+      var doc = document.documentElement;
+      var scrollable = doc.scrollHeight - doc.clientHeight;
+      if (scrollable <= 0) return 100;
+      return Math.max(0, Math.min(100, Math.round((window.scrollY / scrollable) * 100)));
+    }
+    function onActivity() { var d = calcDepth(); if (d > maxDepth) maxDepth = d; }
+    function onTouch() { idleCount = 0; }
+    window.addEventListener('scroll', onActivity, { passive: true });
+    window.addEventListener('mousemove', onActivity, { passive: true });
+    window.addEventListener('keydown', onActivity, { passive: true });
+    window.addEventListener('scroll', onTouch, { passive: true });
+    window.addEventListener('click', onTouch, { passive: true });
+    setInterval(function(){ if (!document.hidden && idleCount < 60) { dwellSec++; idleCount++; } }, 1000);
+    function sendLeave() {
+      if (sent) return;
+      sent = true;
+      var d = Math.max(maxDepth, calcDepth());
+      var p = JSON.stringify({ type: 'scroll', path: path, depth: d, dwell: dwellSec });
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon(trackUrl, new Blob([p], { type: 'application/json' }));
+      } else {
+        fetch(trackUrl, { method: 'POST', body: p, headers: { 'Content-Type': 'application/json' }, keepalive: true }).catch(function(){});
+      }
+    }
+    document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'hidden') sendLeave(); });
+    window.addEventListener('pagehide', sendLeave);
+  } catch (e) {}
+})();
+</script>`
+	if idx := strings.LastIndex(htmlOut, "</body>"); idx != -1 {
+		htmlOut = htmlOut[:idx] + trackerScript + "\n" + htmlOut[idx:]
+	} else {
+		htmlOut += "\n" + trackerScript
+	}
+	_, _ = io.WriteString(w, htmlOut)
 }
 
 func (app *App) renderAdmin(w http.ResponseWriter, name, active, title, user string, data map[string]any) {
@@ -204,9 +261,65 @@ func (app *App) renderAdmin(w http.ResponseWriter, name, active, title, user str
 	data["HasFediverseAccount"] = app.blogCfg.HasPlugin("fediverse-account")
 	data["HasKutPod"] = app.blogCfg.HasPlugin("kutpod")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := app.tmpl.ExecuteTemplate(w, name, data); err != nil {
+	var buf bytes.Buffer
+	if err := app.tmpl.ExecuteTemplate(&buf, name, data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
+	htmlOut := buf.String()
+	const trackerScript = `<!-- KutBlog Anonymous Tracking (Cookie-Free) -->
+<script>
+(function(){
+  try {
+    var path = location.pathname;
+    if (path.indexOf('/admin') !== -1 || path.indexOf('/api') !== -1) return;
+    var trackUrl = '/api/track';
+    var ref = '';
+    if (document.referrer) { try { if (new URL(document.referrer, location.href).host !== location.host) ref = document.referrer; } catch(e){} }
+    var touch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+    var viewPayload = JSON.stringify({ type: 'view', path: path, referrer: ref, touch: touch });
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon(trackUrl, new Blob([viewPayload], { type: 'application/json' }));
+    } else {
+      fetch(trackUrl, { method: 'POST', body: viewPayload, headers: { 'Content-Type': 'application/json' }, keepalive: true }).catch(function(){});
+    }
+    var maxDepth = 0, dwellSec = 0, idleCount = 0, sent = false;
+    function calcDepth() {
+      var doc = document.documentElement;
+      var scrollable = doc.scrollHeight - doc.clientHeight;
+      if (scrollable <= 0) return 100;
+      return Math.max(0, Math.min(100, Math.round((window.scrollY / scrollable) * 100)));
+    }
+    function onActivity() { var d = calcDepth(); if (d > maxDepth) maxDepth = d; }
+    function onTouch() { idleCount = 0; }
+    window.addEventListener('scroll', onActivity, { passive: true });
+    window.addEventListener('mousemove', onActivity, { passive: true });
+    window.addEventListener('keydown', onActivity, { passive: true });
+    window.addEventListener('scroll', onTouch, { passive: true });
+    window.addEventListener('click', onTouch, { passive: true });
+    setInterval(function(){ if (!document.hidden && idleCount < 60) { dwellSec++; idleCount++; } }, 1000);
+    function sendLeave() {
+      if (sent) return;
+      sent = true;
+      var d = Math.max(maxDepth, calcDepth());
+      var p = JSON.stringify({ type: 'scroll', path: path, depth: d, dwell: dwellSec });
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon(trackUrl, new Blob([p], { type: 'application/json' }));
+      } else {
+        fetch(trackUrl, { method: 'POST', body: p, headers: { 'Content-Type': 'application/json' }, keepalive: true }).catch(function(){});
+      }
+    }
+    document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'hidden') sendLeave(); });
+    window.addEventListener('pagehide', sendLeave);
+  } catch (e) {}
+})();
+</script>`
+	if idx := strings.LastIndex(htmlOut, "</body>"); idx != -1 {
+		htmlOut = htmlOut[:idx] + trackerScript + "\n" + htmlOut[idx:]
+	} else {
+		htmlOut += "\n" + trackerScript
+	}
+	_, _ = io.WriteString(w, htmlOut)
 }
 
 func (app *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
