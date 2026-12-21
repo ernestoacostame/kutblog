@@ -1,0 +1,12 @@
+services:
+  kutblog-go:
+    build:
+      context: ..
+      dockerfile: Docker/Dockerfile
+    container_name: kutblog-go
+    restart: unless-stopped
+    ports:
+      - "8092:8092"
+    volumes:
+      - ./data:/data
+      - ./config.docker.json:/etc/kutblog/config.json:ro
