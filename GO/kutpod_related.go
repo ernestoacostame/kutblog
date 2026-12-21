@@ -245,9 +245,9 @@ func (app *App) renderKutpodRelatedBox(post *ContentItem, cfg kutpodCfg) string 
 	sb.WriteString(`<section class="kutpod-related-box" style="margin:2rem 0;padding:1.25rem;border-radius:14px;border:1px solid var(--border,rgba(148,163,184,0.22));background:var(--surface,rgba(15,23,42,0.45))">`)
 	sb.WriteString(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.85rem;gap:8px;flex-wrap:wrap">`)
 	sb.WriteString(`<strong style="font-size:0.95rem">🎙️ Episodio relacionado en KutPod</strong>`)
-	sb.WriteString(`<a href="` + html.EscapeString(listenURL) + `" target="_blank" rel="noopener noreferrer" style="font-size:0.85rem;color:var(--accent,#ff5f7e);text-decoration:none">Escuchar en KutPod ↗</a>`)
+	sb.WriteString(`<a id="kp-rel-link" href="` + html.EscapeString(listenURL) + `" target="_blank" rel="noopener noreferrer" style="font-size:0.85rem;color:var(--accent,#ff5f7e);text-decoration:none">Escuchar en KutPod ↗</a>`)
 	sb.WriteString(`</div>`)
-	sb.WriteString(`<iframe src="` + html.EscapeString(embedSrc) + `" style="width:100%;height:175px;min-height:175px;border:none;border-radius:12px" allow="encrypted-media; fullscreen" loading="lazy"></iframe>`)
+	sb.WriteString(`<iframe id="kp-rel-iframe" src="` + html.EscapeString(embedSrc) + `" style="width:100%;height:175px;min-height:175px;border:none;border-radius:12px" allow="encrypted-media; fullscreen" loading="lazy"></iframe>`)
 
 	if len(scored) > 1 {
 		sb.WriteString(`<div style="margin-top:0.9rem;padding-top:0.8rem;border-top:1px solid var(--border,rgba(148,163,184,0.18))">`)
@@ -255,8 +255,12 @@ func (app *App) renderKutpodRelatedBox(post *ContentItem, cfg kutpodCfg) string 
 		for _, item := range scored[1:] {
 			ep := item.ep
 			u := fmt.Sprintf("%s/@%s/%s", instanceURL, url.PathEscape(ep.PodcastSlug), url.PathEscape(ep.Slug))
-			sb.WriteString(`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:5px 0;font-size:0.88rem">`)
-			sb.WriteString(`<a href="` + html.EscapeString(u) + `" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none;font-weight:500">` + html.EscapeString(ep.Title) + `</a>`)
+			eSrc := fmt.Sprintf("%s/embed/@%s/%s?theme=%s&autoplay=1", instanceURL, url.PathEscape(ep.PodcastSlug), url.PathEscape(ep.Slug), url.QueryEscape(cfg.PlayerTheme))
+			sb.WriteString(`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;font-size:0.88rem">`)
+			sb.WriteString(`<div style="display:flex;align-items:center;gap:10px;min-width:0">`)
+			sb.WriteString(`<button type="button" data-embed="` + html.EscapeString(eSrc) + `" data-link="` + html.EscapeString(u) + `" onclick="var f=document.getElementById('kp-rel-iframe'),l=document.getElementById('kp-rel-link');if(f)f.src=this.dataset.embed;if(l)l.href=this.dataset.link;" style="width:28px;height:28px;border-radius:50%;border:1px solid var(--border,rgba(148,163,184,0.3));background:var(--accent,#ff5f7e);color:#fff;cursor:pointer;display:grid;place-items:center;flex-shrink:0;font-size:11px" title="Reproducir aquí">▶</button>`)
+			sb.WriteString(`<a href="` + html.EscapeString(u) + `" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">` + html.EscapeString(ep.Title) + `</a>`)
+			sb.WriteString(`</div>`)
 			sb.WriteString(`<span style="opacity:0.65;font-size:0.78rem;white-space:nowrap">` + html.EscapeString(ep.PodcastTitle) + `</span>`)
 			sb.WriteString(`</div>`)
 		}
