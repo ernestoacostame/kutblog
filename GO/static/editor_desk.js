@@ -782,6 +782,7 @@ const htmlToolbar  = document.getElementById('html-toolbar');
 
   } else if (fallbackEditor) {
     // Fallback if bundle fails to load
+    fallbackEditor.innerHTML = originalHtml || '';
     fallbackEditor.style.display = 'block';
     updateMetrics(fallbackEditor.innerText || '');
     fallbackEditor.addEventListener('input', () => {
@@ -1613,12 +1614,18 @@ const htmlToolbar  = document.getElementById('html-toolbar');
   async function markdownToHtml(md) {
     if (!md || !md.trim()) return '<p></p>';
     try {
-      const fd = new FormData();
-      fd.append('md', md);
-      const res = await fetch('/admin/markdown_preview.php', { method: 'POST', body: fd });
-      if (res.ok) {
+      const body = new URLSearchParams();
+      body.set('md', md);
+      const res = await fetch('/admin/markdown_preview.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+        body: body.toString()
+      });
+      if (res.ok && !res.redirected) {
         const text = await res.text();
-        return text || '<p></p>';
+        if (text && !/^\s*<!doctype|^\s*<html/i.test(text)) {
+          return text;
+        }
       }
     } catch (e) {
       console.warn('Server markdown parsing failed:', e);
@@ -1645,10 +1652,14 @@ const htmlToolbar  = document.getElementById('html-toolbar');
 
     if (prevMode === 'wysiwyg') {
       currentHtml = window.pmEditor ? window.pmEditor.getHTML() : (fallbackEditor?.innerHTML || '');
+      if (!currentHtml || currentHtml === '<p></p>') {
+        const fallback = rawEditor?.value || contentInput?.value || '';
+        if (fallback && fallback !== '<p></p>') currentHtml = fallback;
+      }
     } else if (prevMode === 'raw') {
-      currentHtml = rawEditor ? rawEditor.value : '';
+      currentHtml = rawEditor ? rawEditor.value : (contentInput?.value || '');
     } else if (prevMode === 'markdown') {
-      currentMd = markdownEditor ? markdownEditor.value : '';
+      currentMd = markdownEditor ? markdownEditor.value : (contentInput?.value || '');
     }
 
     if (newMode === 'wysiwyg') {
