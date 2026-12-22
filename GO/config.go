@@ -87,6 +87,11 @@ func loadBlogConfig(dataDir string) *BlogConfig {
 	}
 	_ = json.Unmarshal(b, bc)
 	_ = json.Unmarshal(b, &bc.raw)
+	bc.normalize()
+	return bc
+}
+
+func (bc *BlogConfig) normalize() {
 	if bc.PostsPerPage <= 0 {
 		bc.PostsPerPage = 5
 	}
@@ -115,7 +120,6 @@ func loadBlogConfig(dataDir string) *BlogConfig {
 	if bc.SiteLogo != "" && !strings.HasPrefix(bc.SiteLogo, "http://") && !strings.HasPrefix(bc.SiteLogo, "https://") && !strings.HasPrefix(bc.SiteLogo, "/") {
 		bc.SiteLogo = "/" + bc.SiteLogo
 	}
-	return bc
 }
 
 func (bc *BlogConfig) AccentRGB() string {
@@ -164,6 +168,7 @@ func (bc *BlogConfig) Save(dataDir string, updates map[string]any) error {
 		return err
 	}
 	_ = json.Unmarshal(b, bc)
+	bc.normalize()
 	return nil
 }
 
