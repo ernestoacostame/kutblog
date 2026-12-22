@@ -520,7 +520,15 @@ func (app *App) signAndSendAPBlog(actorURL, inboxURI string, payload any) error 
 	}
 	priv, err := x509.ParsePKCS1PrivateKey(block.Bytes)
 	if err != nil {
-		return err
+		if k, err8 := x509.ParsePKCS8PrivateKey(block.Bytes); err8 == nil {
+			if rsaKey, ok := k.(*rsa.PrivateKey); ok {
+				priv = rsaKey
+				err = nil
+			}
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("parse private key: %w", err)
 	}
 	body, _ := json.Marshal(payload)
 	u, err := url.Parse(inboxURI)
