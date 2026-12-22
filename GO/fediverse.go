@@ -374,7 +374,15 @@ func (app *App) handleAPUsers(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		it := app.store.Get("articles", segs[2])
+		noteSlug := segs[2]
+		it := app.store.Get("articles", noteSlug)
+		if it == nil {
+			if idx := strings.LastIndex(noteSlug, "-"); idx > 0 {
+				if _, err := fmt.Sscanf(noteSlug[idx+1:], "%d", new(int64)); err == nil {
+					it = app.store.Get("articles", noteSlug[:idx])
+				}
+			}
+		}
 		if it == nil || it.Status != "published" {
 			http.NotFound(w, r)
 			return
