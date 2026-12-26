@@ -138,8 +138,11 @@ function image_cache_resolve_path(string $src): ?string {
         if ($real && is_file($real)) {
             $allowed_media   = realpath(ROOT_PATH . '/media');
             $allowed_uploads = realpath(ROOT_PATH . '/uploads');
-            if (($allowed_media && str_starts_with($real, $allowed_media)) ||
-                ($allowed_uploads && str_starts_with($real, $allowed_uploads))) {
+            $in_media   = $allowed_media && str_starts_with($real, $allowed_media . DIRECTORY_SEPARATOR);
+            $in_uploads = $allowed_uploads && str_starts_with($real, $allowed_uploads . DIRECTORY_SEPARATOR);
+            $ext = strtolower(pathinfo($real, PATHINFO_EXTENSION));
+            $allowed_exts = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg'];
+            if (($in_media || $in_uploads) && in_array($ext, $allowed_exts, true)) {
                 return $real;
             }
         }

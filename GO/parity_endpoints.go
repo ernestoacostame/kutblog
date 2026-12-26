@@ -142,6 +142,77 @@ func (app *App) handleMastodonAPI(w http.ResponseWriter, r *http.Request) {
 
 // ── Public API: /api/img(.php) ────────────────────────────────────────────────
 
+var allowedImgExts = map[string]bool{
+	".jpg":  true,
+	".jpeg": true,
+	".png":  true,
+	".gif":  true,
+	".webp": true,
+	".avif": true,
+	".svg":  true,
+}
+
+func isWithinDir(realPath, realDir string) bool {
+	if realPath == "" || realDir == "" {
+		return false
+	}
+	cleanDir := filepath.Clean(realDir)
+	sep := string(os.PathSeparator)
+	if !strings.HasSuffix(cleanDir, sep) {
+		cleanDir += sep
+	}
+	return strings.HasPrefix(filepath.Clean(realPath), cleanDir)
+}
+
+func (app *App) resolveSafeImgPath(src string) (string, bool) {
+	if strings.ContainsRune(src, '\x00') || strings.Contains(src, "\\") {
+		return "", false
+	}
+	clean := filepath.Clean(strings.TrimLeft(src, "/"))
+	if clean == "." || clean == "" || strings.HasPrefix(clean, "..") || strings.Contains(clean, string(os.PathSeparator)+"..") {
+		return "", false
+	}
+
+	mediaDir := filepath.Join(app.svcCfg.DataDir, "media")
+	uploadsDir := filepath.Join(app.svcCfg.DataDir, "uploads")
+	realMedia, errM := filepath.EvalSymlinks(mediaDir)
+	if errM != nil {
+		realMedia = ""
+	}
+	realUploads, errU := filepath.EvalSymlinks(uploadsDir)
+	if errU != nil {
+		realUploads = ""
+	}
+	if realMedia == "" && realUploads == "" {
+		return "", false
+	}
+
+	candidates := []string{
+		filepath.Join(app.svcCfg.DataDir, clean),
+		filepath.Join(mediaDir, clean),
+		filepath.Join(uploadsDir, clean),
+	}
+	for _, cand := range candidates {
+		realPath, err := filepath.EvalSymlinks(cand)
+		if err != nil {
+			continue
+		}
+		if !isWithinDir(realPath, realMedia) && !isWithinDir(realPath, realUploads) {
+			continue
+		}
+		info, err := os.Stat(realPath)
+		if err != nil || info.IsDir() {
+			continue
+		}
+		ext := strings.ToLower(filepath.Ext(realPath))
+		if !allowedImgExts[ext] {
+			continue
+		}
+		return realPath, true
+	}
+	return "", false
+}
+
 func (app *App) handleImgAPI(w http.ResponseWriter, r *http.Request) {
 	src := strings.TrimSpace(r.URL.Query().Get("src"))
 	if src == "" {
@@ -155,24 +226,18 @@ func (app *App) handleImgAPI(w http.ResponseWriter, r *http.Request) {
 		quality = 82
 	}
 
-	clean := filepath.Clean(strings.TrimPrefix(src, "/"))
-	if strings.Contains(clean, "..") {
+	fp, ok := app.resolveSafeImgPath(src)
+	if !ok {
 		http.Error(w, "Forbidden", http.StatusForbidden)
-		return
-	}
-	fp := filepath.Join(app.svcCfg.DataDir, clean)
-	if !strings.HasPrefix(fp, app.svcCfg.DataDir) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
-		return
-	}
-	info, err := os.Stat(fp)
-	if err != nil || info.IsDir() {
-		http.NotFound(w, r)
 		return
 	}
 
 	w.Header().Set("Cache-Control", "public, max-age=2592000")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	ext := strings.ToLower(filepath.Ext(fp))
+	if ext == ".svg" {
+		w.Header().Set("Content-Security-Policy", "sandbox")
+	}
 	if (width <= 0 && height <= 0) || (ext != ".jpg" && ext != ".jpeg" && ext != ".png") {
 		http.ServeFile(w, r, fp)
 		return
