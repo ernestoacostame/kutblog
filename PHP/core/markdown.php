@@ -7,17 +7,48 @@ function flux_markdown(string $md): string {
     // Normalize line endings
     $md = str_replace(["\r\n", "\r"], "\n", $md);
 
-    // Protect inline HTML blocks (pass through unchanged)
+    // Protect inline HTML blocks (pass through unchanged, balancing nested same-name tags)
     $html_blocks = [];
-    $md = preg_replace_callback(
-        '/^(<(?P<tag>div|section|article|aside|header|footer|nav|figure|details|summary|table|ul|ol|pre|blockquote|script|style)[^>]*>.*?<\/(?P=tag)>)\s*$/ims',
-        function($m) use (&$html_blocks) {
-            $key = "\x02HTML" . count($html_blocks) . "\x03";
-            $html_blocks[$key] = $m[0];
-            return $key;
-        },
-        $md
-    );
+    $md = (function(string $input, array &$blocks): string {
+        $blockTags = 'div|section|article|aside|header|footer|nav|figure|details|summary|table|ul|ol|pre|blockquote|script|style';
+        $len = strlen($input);
+        $out = '';
+        $pos = 0;
+        while ($pos < $len) {
+            if (($pos === 0 || $input[$pos - 1] === "\n") &&
+                preg_match('/\G<(' . $blockTags . ')\b[^>]*>/is', $input, $openMatch, 0, $pos)) {
+                $tag = strtolower($openMatch[1]);
+                $depth = 1;
+                $scanPos = $pos + strlen($openMatch[0]);
+                $foundEnd = -1;
+                $tagPattern = '/<\/?' . preg_quote($tag, '/') . '\b[^>]*>/is';
+                while (preg_match($tagPattern, $input, $tm, PREG_OFFSET_CAPTURE, $scanPos)) {
+                    $token = $tm[0][0];
+                    $offset = $tm[0][1];
+                    $scanPos = $offset + strlen($token);
+                    if (str_starts_with($token, '</')) {
+                        $depth--;
+                        if ($depth === 0) {
+                            $foundEnd = $scanPos;
+                            break;
+                        }
+                    } elseif (!str_ends_with($token, '/>')) {
+                        $depth++;
+                    }
+                }
+                if ($foundEnd !== -1) {
+                    $key = "\x02HTML" . count($blocks) . "\x03";
+                    $blocks[$key] = substr($input, $pos, $foundEnd - $pos);
+                    $out .= $key;
+                    $pos = $foundEnd;
+                    continue;
+                }
+            }
+            $out .= $input[$pos];
+            $pos++;
+        }
+        return $out;
+    })($md, $html_blocks);
 
     $lines = explode("\n", $md);
     $output = '';

@@ -287,6 +287,7 @@ const htmlToolbar  = document.getElementById('html-toolbar');
               const raw = element.getAttribute('data-images');
               if (raw) {
                 try { return JSON.parse(raw); } catch (e) {}
+                try { return JSON.parse(decodeURIComponent(raw)); } catch (e) {}
               }
               const list = [];
               element.querySelectorAll('figure.kutblog-gallery-item, figure, img').forEach(el => {
@@ -1470,6 +1471,9 @@ const htmlToolbar  = document.getElementById('html-toolbar');
       }
 
       const tag = node.tagName.toLowerCase();
+      if (tag === 'div' && node.classList && node.classList.contains('kutblog-gallery')) {
+        return `\n\n${node.outerHTML.replace(/\r?\n\s*/g, '')}\n\n`;
+      }
       const inner = Array.from(node.childNodes).map(walk).join('');
 
       switch (tag) {
@@ -1559,9 +1563,46 @@ const htmlToolbar  = document.getElementById('html-toolbar');
     return res;
   }
 
+  function protectBalancedHtmlBlocks(md) {
+    const blocks = [];
+    let out = '';
+    let i = 0;
+    while (i < md.length) {
+      if ((i === 0 || md[i - 1] === '\n') && md.slice(i).match(/^<div\b[^>]*class="[^"]*\bkutblog-gallery\b[^"]*"[^>]*>/i)) {
+        const tagRe = /<\/?div\b[^>]*>/gi;
+        tagRe.lastIndex = i;
+        let depth = 0;
+        let match;
+        let end = -1;
+        while ((match = tagRe.exec(md)) !== null) {
+          if (match[0].startsWith('</')) {
+            depth--;
+            if (depth === 0) {
+              end = tagRe.lastIndex;
+              break;
+            }
+          } else if (!match[0].endsWith('/>')) {
+            depth++;
+          }
+        }
+        if (end !== -1) {
+          const key = `\x02KBGAL${blocks.length}\x03`;
+          blocks.push(md.slice(i, end));
+          out += key;
+          i = end;
+          continue;
+        }
+      }
+      out += md[i];
+      i++;
+    }
+    return { md: out, blocks };
+  }
+
   function clientSimpleMarkdown(md) {
     if (!md) return '<p></p>';
-    const lines = md.replace(/\r\n/g, '\n').split('\n');
+    const protectedRes = protectBalancedHtmlBlocks(md.replace(/\r\n/g, '\n'));
+    const lines = protectedRes.md.split('\n');
     const out = [];
     let listType = '';
     const flushList = () => {
@@ -1600,13 +1641,20 @@ const htmlToolbar  = document.getElementById('html-toolbar');
         out.push('<blockquote>' + inline(bqMatch[1]) + '</blockquote>');
       } else if (line.trim() === '') {
         flushList();
+      } else if (/^\x02KBGAL\d+\x03$/.test(line.trim())) {
+        flushList();
+        out.push(line.trim());
       } else {
         flushList();
         out.push('<p>' + inline(line) + '</p>');
       }
     }
     flushList();
-    return out.join('\n') || '<p></p>';
+    let htmlOut = out.join('\n') || '<p></p>';
+    protectedRes.blocks.forEach((b, idx) => {
+      htmlOut = htmlOut.replace(`\x02KBGAL${idx}\x03`, b);
+    });
+    return htmlOut;
   }
 
   window.markdownToHtmlSync = clientSimpleMarkdown;
