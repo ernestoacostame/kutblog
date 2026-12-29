@@ -8,8 +8,78 @@ import (
 	"net/smtp"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
+
+var (
+	reEmailRelAttr      = regexp.MustCompile(`(?i)\b(src|href)=(["'])(/[^/"'][^"']*)(["'])`)
+	reEmailRelMedia     = regexp.MustCompile(`(?i)\bsrc=(["'])((?:media|uploads|api)/[^"']*)(["'])`)
+	reEmailImgLazy      = regexp.MustCompile(`(?i)\s+(?:loading|decoding)=["'][^"']*["']`)
+	reEmailImgTag       = regexp.MustCompile(`(?i)<img\b([^>]*)>`)
+	reEmailStyleAttr    = regexp.MustCompile(`(?i)\bstyle=(["'])([^"']*)(["'])`)
+	reEmailCarouselBtn  = regexp.MustCompile(`(?is)<button\b[^>]*class=["'][^"']*kutblog-carousel-(?:btn|dot)[^"']*["'][^>]*>.*?</button>`)
+	reEmailCarouselDots = regexp.MustCompile(`(?is)<div\b[^>]*class=["'][^"']*kutblog-carousel-dots[^"']*["'][^>]*>.*?</div>`)
+	reEmailGalleryWrap  = regexp.MustCompile(`(?i)<div\b[^>]*class=["'][^"']*kutblog-gallery(?:\s+[^"']*)?["'][^>]*>`)
+	reEmailGalleryFig   = regexp.MustCompile(`(?i)<figure\b[^>]*class=["'][^"']*kutblog-gallery-item[^"']*["'][^>]*>`)
+	reEmailFigcaption   = regexp.MustCompile(`(?i)<figcaption\b[^>]*>`)
+)
+
+func formatNewsletterHTMLForEmail(bodyHTML, baseURL string) string {
+	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	out := bodyHTML
+	if base != "" {
+		out = reEmailRelAttr.ReplaceAllString(out, `$1=$2`+base+`$3$4`)
+		out = reEmailRelMedia.ReplaceAllString(out, `src=$1`+base+`/$2$3`)
+	}
+	// Email clients break or skip lazy-loaded images and JS carousel controls.
+	out = reEmailCarouselDots.ReplaceAllString(out, "")
+	out = reEmailCarouselBtn.ReplaceAllString(out, "")
+	out = reEmailGalleryWrap.ReplaceAllString(out, `<div style="margin:20px 0;">`)
+	out = reEmailGalleryFig.ReplaceAllStringFunc(out, func(tag string) string {
+		if reEmailStyleAttr.MatchString(tag) {
+			return tag
+		}
+		return `<figure style="margin:0 0 18px 0;padding:0;text-align:center;">`
+	})
+	out = reEmailFigcaption.ReplaceAllStringFunc(out, func(tag string) string {
+		if reEmailStyleAttr.MatchString(tag) {
+			return tag
+		}
+		return `<figcaption style="font-size:13px;color:#a1a1aa;margin-top:6px;text-align:center;">`
+	})
+	out = reEmailImgTag.ReplaceAllStringFunc(out, func(tag string) string {
+		m := reEmailImgTag.FindStringSubmatch(tag)
+		if len(m) < 2 {
+			return tag
+		}
+		attrs := reEmailImgLazy.ReplaceAllString(m[1], "")
+		if reEmailStyleAttr.MatchString(attrs) {
+			attrs = reEmailStyleAttr.ReplaceAllStringFunc(attrs, func(st string) string {
+				sm := reEmailStyleAttr.FindStringSubmatch(st)
+				if len(sm) < 4 {
+					return st
+				}
+				val := strings.TrimSpace(sm[2])
+				if val != "" && !strings.HasSuffix(val, ";") {
+					val += ";"
+				}
+				lower := strings.ToLower(val)
+				if !strings.Contains(lower, "max-width") {
+					val += "max-width:100%;"
+				}
+				if !strings.Contains(lower, "height") {
+					val += "height:auto;"
+				}
+				return `style=` + sm[1] + val + sm[3]
+			})
+		} else {
+			attrs += ` style="max-width:100%;height:auto;border-radius:8px;margin:16px auto;display:block;"`
+		}
+		return "<img" + attrs + ">"
+	})
+	return out
+}
 
 type SMTPConfig struct {
 	Enabled   bool   `json:"enabled"`
@@ -27,9 +97,15 @@ func (app *App) sendNewsletterBroadcast(subject, bodyHTML string, subs []map[str
 		return 0, err
 	}
 	var raw struct {
-		SMTP SMTPConfig `json:"smtp"`
+		BaseURL string     `json:"base_url"`
+		SMTP    SMTPConfig `json:"smtp"`
 	}
 	_ = json.Unmarshal(b, &raw)
+	baseURL := strings.TrimSpace(app.blogCfg.BaseURL)
+	if baseURL == "" {
+		baseURL = strings.TrimSpace(raw.BaseURL)
+	}
+	bodyHTML = formatNewsletterHTMLForEmail(bodyHTML, baseURL)
 	if raw.SMTP.Host == "" {
 		return 0, fmt.Errorf("SMTP no configurado en config.json")
 	}

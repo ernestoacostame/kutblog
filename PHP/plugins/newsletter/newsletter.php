@@ -979,23 +979,32 @@ HTML;
 function newsletter_format_content_for_email(string $html, string $base, string $postUrl): string {
     if (trim($html) === '') return '';
 
-    // 1. Convert relative URLs to absolute in src and href attributes
+    // 1. Convert relative URLs to absolute in src and href attributes (skip protocol-relative //)
     $html = preg_replace_callback(
-        '/\b(src|href)=["\'](\/[^"\']*)["\']/i',
+        '/\b(src|href)=["\'](\/(?!\/)[^"\']*)["\']/i',
         function ($m) use ($base) {
-            return $m[1] . '="' . htmlspecialchars($base . $m[2]) . '"';
+            $rel = html_entity_decode($m[2], ENT_QUOTES, 'UTF-8');
+            return $m[1] . '="' . htmlspecialchars($base . $rel, ENT_QUOTES, 'UTF-8') . '"';
         },
         $html
     );
 
-    // Also relative paths like src="media/..." without leading slash
+    // Also relative paths like src="media/...", src="uploads/...", src="api/..." without leading slash
     $html = preg_replace_callback(
-        '/\bsrc=["\'](media\/[^"\']*)["\']/i',
+        '/\bsrc=["\']((?:media|uploads|api)\/[^"\']*)["\']/i',
         function ($m) use ($base) {
-            return 'src="' . htmlspecialchars($base . '/' . $m[1]) . '"';
+            $rel = html_entity_decode($m[1], ENT_QUOTES, 'UTF-8');
+            return 'src="' . htmlspecialchars($base . '/' . $rel, ENT_QUOTES, 'UTF-8') . '"';
         },
         $html
     );
+
+    // 1b. Make KutBlog galleries email-safe (remove JS carousel buttons/dots, inline figure styles)
+    $html = preg_replace('/<div\b[^>]*class=["\'][^"\']*kutblog-carousel-dots[^"\']*["\'][^>]*>.*?<\/div>/is', '', $html);
+    $html = preg_replace('/<button\b[^>]*class=["\'][^"\']*kutblog-carousel-(?:btn|dot)[^"\']*["\'][^>]*>.*?<\/button>/is', '', $html);
+    $html = preg_replace('/<div\b[^>]*class=["\'][^"\']*kutblog-gallery(?:\s+[^"\']*)?["\'][^>]*>/i', '<div style="margin:20px 0;">', $html);
+    $html = preg_replace('/<figure\b(?![^>]*style=)[^>]*class=["\'][^"\']*kutblog-gallery-item[^"\']*["\'][^>]*>/i', '<figure style="margin:0 0 18px 0; padding:0; text-align:center;">', $html);
+    $html = preg_replace('/<figcaption\b(?![^>]*style=)[^>]*>/i', '<figcaption style="font-size:13px; color:#a1a1aa; margin-top:6px; text-align:center;">', $html);
 
     // 2. Convert YouTube iframes into email-safe clickable video preview cards
     $html = preg_replace_callback(
@@ -1077,8 +1086,23 @@ function newsletter_format_content_for_email(string $html, string $base, string 
     // Links (that don't already have a style attribute)
     $html = preg_replace('/<a\b(?![^>]*style=)([^>]*)>/i', '<a style="color:#818cf8; text-decoration:underline; text-underline-offset:3px;"$1>', $html);
 
-    // Images (ensure max-width & styling)
-    $html = preg_replace('/<img\b(?![^>]*style=)([^>]*)>/i', '<img style="max-width:100% !important; height:auto !important; border-radius:8px; margin:22px 0; display:block;"$1>', $html);
+    // Images (strip lazy-loading and ensure max-width & responsive height even when style already exists)
+    $html = preg_replace_callback('/<img\b([^>]*)>/i', function ($m) {
+        $attrs = preg_replace('/\s+(?:loading|decoding)=["\'][^"\']*["\']/i', '', $m[1]);
+        if (preg_match('/\bstyle=(["\'])([^"\']*)\1/i', $attrs)) {
+            $attrs = preg_replace_callback('/\bstyle=(["\'])([^"\']*)\1/i', function ($sm) {
+                $val = trim($sm[2]);
+                if ($val !== '' && !str_ends_with($val, ';')) $val .= ';';
+                $lower = strtolower($val);
+                if (!str_contains($lower, 'max-width')) $val .= 'max-width:100% !important;';
+                if (!str_contains($lower, 'height')) $val .= 'height:auto !important;';
+                return 'style=' . $sm[1] . $val . $sm[1];
+            }, $attrs, 1);
+        } else {
+            $attrs .= ' style="max-width:100% !important; height:auto !important; border-radius:8px; margin:22px 0; display:block;"';
+        }
+        return '<img' . $attrs . '>';
+    }, $html);
 
     // Horizontal Rule
     $html = preg_replace('/<hr\b(?![^>]*style=)[^>]*>/i', '<hr style="border:none; border-top:1px solid #27272a; margin:32px 0;">', $html);
@@ -1149,6 +1173,9 @@ function newsletter_render_broadcast_email(array $post, string $token): string {
 
     // Format full article content for email
     $rawContent = $post['content'] ?? '';
+    if (($post['format'] ?? '') === 'markdown' && function_exists('flux_markdown')) {
+        $rawContent = flux_markdown($rawContent);
+    }
     $formattedBody = newsletter_format_content_for_email($rawContent, $base, $postUrl);
 
     // Optional lead / excerpt
