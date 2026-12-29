@@ -6972,7 +6972,10 @@ function openImageInsertModal(callback) {
 
 function closeImageInsertModal() {
   const modal = document.getElementById('image-insert-modal');
-  if (modal) modal.style.display = 'none';
+  if (modal) {
+    modal.style.display = 'none';
+    modal.style.zIndex = '';
+  }
   window._imgModalCallback = null;
 }
 
@@ -7734,6 +7737,11 @@ function openGalleryMediaPicker() {
       renderGalleryBuilderItems();
     }
   });
+  const modal = document.getElementById('image-insert-modal');
+  if (modal) modal.style.zIndex = '100001';
+  if (typeof switchImageModalTab === 'function') {
+    switchImageModalTab('library');
+  }
 }
 
 function submitGalleryBuilder() {
