@@ -329,40 +329,84 @@ function fr_pick_articles(array $candidates, int $needed, array $rule, array $qu
     $avoidDays = max(0, (int)($rule['avoid_repeat_days'] ?? 30));
     $avoidCutoff = $avoidDays > 0 ? ($now - ($avoidDays * 86400)) : 0;
 
-    $blockedSlugs = [];
+    $pendingSlugs = [];
+    $recentBlocked = [];
     $lastSentMap = [];
     foreach ($queue as $q) {
         $slug = (string)($q['slug'] ?? '');
         if ($slug === '') continue;
         if (($q['status'] ?? '') === 'pending') {
-            $blockedSlugs[$slug] = true;
+            $pendingSlugs[$slug] = true;
         } elseif (($q['status'] ?? '') === 'sent') {
             $sentTs = strtotime((string)($q['sent_at'] ?? $q['scheduled_at'] ?? ''));
             if ($sentTs) {
                 $lastSentMap[$slug] = max($lastSentMap[$slug] ?? 0, $sentTs);
                 if ($avoidDays > 0 && $sentTs >= $avoidCutoff) {
-                    $blockedSlugs[$slug] = true;
+                    $recentBlocked[$slug] = true;
                 }
             }
         }
     }
 
-    $fresh = array_values(array_filter($candidates, static fn(array $c): bool => !isset($blockedSlugs[$c['slug'] ?? ''])));
-    $pool = !empty($fresh) ? $fresh : $candidates;
+    $fresh = [];
+    $cooled = [];
+    foreach ($candidates as $c) {
+        $slug = (string)($c['slug'] ?? '');
+        if ($slug === '' || isset($pendingSlugs[$slug])) continue;
+        if (!isset($recentBlocked[$slug])) {
+            $fresh[] = $c;
+        } else {
+            $cooled[] = $c;
+        }
+    }
 
     $selMode = $rule['selection_mode'] ?? 'random';
     if ($selMode === 'oldest_first') {
-        usort($pool, static fn(array $a, array $b): int => strcmp((string)($a['created_at'] ?? ''), (string)($b['created_at'] ?? '')));
+        usort($fresh, static fn(array $a, array $b): int => strcmp((string)($a['created_at'] ?? ''), (string)($b['created_at'] ?? '')));
     } elseif ($selMode === 'newest_first') {
-        usort($pool, static fn(array $a, array $b): int => strcmp((string)($b['created_at'] ?? ''), (string)($a['created_at'] ?? '')));
+        usort($fresh, static fn(array $a, array $b): int => strcmp((string)($b['created_at'] ?? ''), (string)($a['created_at'] ?? '')));
     } else {
-        shuffle($pool);
+        shuffle($fresh);
     }
 
     $picked = [];
-    $count = count($pool);
-    for ($i = 0; $i < $needed; $i++) {
-        $picked[] = $pool[$i % $count];
+    $used = [];
+    foreach ($fresh as $c) {
+        if (count($picked) >= $needed) break;
+        $slug = (string)($c['slug'] ?? '');
+        if (isset($used[$slug])) continue;
+        $used[$slug] = true;
+        $picked[] = $c;
+    }
+
+    // If not enough fresh articles remain, fall back to least-recently-sent (LRU)
+    // non-pending articles instead of reshuffling everything randomly.
+    if (count($picked) < $needed && !empty($cooled)) {
+        usort($cooled, static function (array $a, array $b) use ($lastSentMap): int {
+            $ta = $lastSentMap[(string)($a['slug'] ?? '')] ?? 0;
+            $tb = $lastSentMap[(string)($b['slug'] ?? '')] ?? 0;
+            if ($ta !== $tb) return $ta <=> $tb;
+            return strcmp((string)($a['created_at'] ?? ''), (string)($b['created_at'] ?? ''));
+        });
+        foreach ($cooled as $c) {
+            if (count($picked) >= $needed) break;
+            $slug = (string)($c['slug'] ?? '');
+            if (isset($used[$slug])) continue;
+            $used[$slug] = true;
+            $picked[] = $c;
+        }
+    }
+
+    // Final safety net only if fewer unique candidates exist than needed.
+    if (count($picked) < $needed) {
+        $all = $candidates;
+        usort($all, static function (array $a, array $b) use ($lastSentMap): int {
+            return ($lastSentMap[(string)($a['slug'] ?? '')] ?? 0) <=> ($lastSentMap[(string)($b['slug'] ?? '')] ?? 0);
+        });
+        $count = count($all);
+        for ($i = 0; count($picked) < $needed; $i++) {
+            $picked[] = $all[$i % $count];
+        }
     }
     return $picked;
 }

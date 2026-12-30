@@ -482,50 +482,118 @@ func frPickArticles(candidates []*ContentItem, needed int, rule FRRule, queue []
 		avoidCutoff = now.Add(-time.Duration(avoidDays) * 24 * time.Hour)
 	}
 
-	blocked := map[string]bool{}
+	pending := map[string]bool{}
+	recentBlocked := map[string]bool{}
+	lastSent := map[string]time.Time{}
 	for _, q := range queue {
 		if q.Slug == "" {
 			continue
 		}
 		if q.Status == "pending" {
-			blocked[q.Slug] = true
-		} else if q.Status == "sent" && avoidDays > 0 {
+			pending[q.Slug] = true
+		} else if q.Status == "sent" {
 			ref := q.SentAt
 			if ref == "" {
 				ref = q.ScheduledAt
 			}
-			if ts, ok := frParseTime(ref); ok && !ts.Before(avoidCutoff) {
-				blocked[q.Slug] = true
+			if ts, ok := frParseTime(ref); ok {
+				if prev, exists := lastSent[q.Slug]; !exists || ts.After(prev) {
+					lastSent[q.Slug] = ts
+				}
+				if avoidDays > 0 && !ts.Before(avoidCutoff) {
+					recentBlocked[q.Slug] = true
+				}
 			}
 		}
 	}
 
-	var fresh []*ContentItem
+	sortPool := func(p []*ContentItem) {
+		switch rule.SelectionMode {
+		case "oldest_first":
+			sort.Slice(p, func(i, j int) bool { return p[i].CreatedAt < p[j].CreatedAt })
+		case "newest_first":
+			sort.Slice(p, func(i, j int) bool { return p[i].CreatedAt > p[j].CreatedAt })
+		default:
+			for i := len(p) - 1; i > 0; i-- {
+				j := frRandInt(i + 1)
+				p[i], p[j] = p[j], p[i]
+			}
+		}
+	}
+
+	var fresh, cooled []*ContentItem
 	for _, c := range candidates {
-		if !blocked[c.Slug] {
+		if pending[c.Slug] {
+			continue
+		}
+		if !recentBlocked[c.Slug] {
 			fresh = append(fresh, c)
-		}
-	}
-	pool := fresh
-	if len(pool) == 0 {
-		pool = append([]*ContentItem(nil), candidates...)
-	}
-
-	switch rule.SelectionMode {
-	case "oldest_first":
-		sort.Slice(pool, func(i, j int) bool { return pool[i].CreatedAt < pool[j].CreatedAt })
-	case "newest_first":
-		sort.Slice(pool, func(i, j int) bool { return pool[i].CreatedAt > pool[j].CreatedAt })
-	default:
-		for i := len(pool) - 1; i > 0; i-- {
-			j := frRandInt(i + 1)
-			pool[i], pool[j] = pool[j], pool[i]
+		} else {
+			cooled = append(cooled, c)
 		}
 	}
 
+	// Pick fresh articles first (respecting avoid_repeat_days).
+	sortPool(fresh)
 	picked := make([]*ContentItem, 0, needed)
-	for i := 0; i < needed; i++ {
-		picked = append(picked, pool[i%len(pool)])
+	used := map[string]bool{}
+	for _, c := range fresh {
+		if len(picked) >= needed {
+			break
+		}
+		if used[c.Slug] {
+			continue
+		}
+		used[c.Slug] = true
+		picked = append(picked, c)
+	}
+
+	// If not enough fresh articles remain, fall back to least-recently-sent (LRU)
+	// non-pending articles instead of reshuffling everything randomly.
+	if len(picked) < needed && len(cooled) > 0 {
+		sort.SliceStable(cooled, func(i, j int) bool {
+			ti, oki := lastSent[cooled[i].Slug]
+			tj, okj := lastSent[cooled[j].Slug]
+			if !oki && okj {
+				return true
+			}
+			if oki && !okj {
+				return false
+			}
+			if !oki && !okj {
+				return cooled[i].CreatedAt < cooled[j].CreatedAt
+			}
+			return ti.Before(tj)
+		})
+		for _, c := range cooled {
+			if len(picked) >= needed {
+				break
+			}
+			if used[c.Slug] {
+				continue
+			}
+			used[c.Slug] = true
+			picked = append(picked, c)
+		}
+	}
+
+	// Final safety net only if literally fewer unique candidates exist than needed.
+	if len(picked) < needed {
+		all := append([]*ContentItem(nil), candidates...)
+		sort.SliceStable(all, func(i, j int) bool {
+			ti, oki := lastSent[all[i].Slug]
+			tj, okj := lastSent[all[j].Slug]
+			if !oki && okj {
+				return true
+			}
+			if oki && !okj {
+				return false
+			}
+			return ti.Before(tj)
+		})
+		for i := 0; len(picked) < needed; i++ {
+			picked = append(picked, all[i%len(all)])
+		}
 	}
 	return picked
 }
